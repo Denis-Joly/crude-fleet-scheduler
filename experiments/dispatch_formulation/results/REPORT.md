@@ -117,6 +117,17 @@ Training ran on CPU because the MPS backward pass on this machine (torch
 The adapter has 2.18 M trainable parameters (0.14% of the model) and is
 8 MB on disk.
 
+## Verifier at scale
+
+The benchmark scenarios are small enough to enumerate (at most 512 plans).
+The scorer now also has an exact solver-based check: one MILP per constraint
+row and direction, with every witness re-checked against the plain predicate.
+It gives the same verdict as enumeration on all 1,364 frozen predictions. On
+synthetic fleets up to 80 vessels × 120 cargoes (9,600 binaries), each
+reference passes and six hand-injected faults are all caught, in at most 49 s
+per check (README, "Beyond enumeration"). The published results are
+unchanged: every benchmark item is still scored by enumeration.
+
 ## Not done
 
 - No reinforcement-learning follow-up. The assignment marks it optional,
@@ -124,3 +135,6 @@ The adapter has 2.18 M trainable parameters (0.14% of the model) and is
   have now been read.
 - No second seed and no larger model.
 - No evaluation on briefs outside the template family.
+- The solver-based check compares formulations over the same decision
+  variables. Formulations that add their own variables (slacks, auxiliary
+  indicators) would need a mapping step, as in EquivaMap.

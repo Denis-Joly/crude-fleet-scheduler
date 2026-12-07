@@ -256,6 +256,11 @@ def check_benchmark(items: list[dict[str, Any]]) -> list[str]:
     problems += [
         f"equivalent scenario in splits {sorted(s)}" for s in key_split.values() if len(s) > 1
     ]
+    for it in items:
+        facts = it["meta"]["facts"]
+        nv, nc = len(facts["vessels"]), len(facts["cargoes"])
+        if not (2 <= nv <= 3 and 1 <= nc <= 3):
+            problems.append(f"{it['item_id']}: {nv} vessels x {nc} cargoes outside v1 range")
     present = {it["slice"] for it in items}
     problems += [f"missing slice {s}" for s in sorted(REQUIRED_SLICES - present)]
     train_combos = {it["combo"] for it in items if it["split"] == "train"}

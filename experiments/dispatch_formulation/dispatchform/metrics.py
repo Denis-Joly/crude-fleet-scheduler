@@ -29,7 +29,7 @@ def make_record(item: dict[str, Any], method: str, model_revision: str, raw: str
         "brief_feasible": v.true_optimum is not None, "objective_ok": v.objective_ok,
         "feasible_set_equal": v.feasible_set_equal,
         "plan_reference_feasible": v.plan_reference_feasible, "cost_correct": v.cost_correct,
-        "witness": v.witness, "semantic_pass": v.semantic_pass,
+        "witness": v.witness, "semantic_pass": v.semantic_pass, "verifier": v.verifier,
     }  # fmt: skip
 
 

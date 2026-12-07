@@ -26,13 +26,14 @@ from pyomo.contrib.appsi.base import TerminationCondition
 from pyomo.contrib.appsi.solvers import Highs
 from pyomo.repn import generate_standard_repn
 
+from dispatchform.linear import LinearRow
 from dispatchform.scenario import Scenario
 
 VERSION = 1
 OPS = ("==", "<=", ">=")
 SELECTORS = ("each_cargo", "each_vessel", "pair", "total_cost")
 RHS_BOUND = 10**7
-MAX_ROWS = 32
+MAX_ROWS = 32  # floor; larger scenarios allow more, see max_rows()
 
 SolverStatus = Literal["optimal", "infeasible", "unbounded", "timeout", "error", "not_run"]
 
@@ -74,6 +75,11 @@ def parse(text: str, s: Scenario) -> Formulation:
     return validate(d, s)
 
 
+def max_rows(s: Scenario) -> int:
+    """Row budget: 32 at v1 sizes (unchanged), else room for a row per pair."""
+    return max(MAX_ROWS, 2 * len(s.pairs) + 4)
+
+
 def validate(d: Any, s: Scenario) -> Formulation:
     _expect(isinstance(d, dict), "top level must be an object")
     _expect(
@@ -90,8 +96,8 @@ def validate(d: Any, s: Scenario) -> Formulation:
     _expect(obj["expression"] == "total_cost", f"bad objective expression {obj['expression']!r}")
     rows_in = d["rows"]
     _expect(
-        isinstance(rows_in, list) and len(rows_in) <= MAX_ROWS,
-        f"rows must be a list of at most {MAX_ROWS}",
+        isinstance(rows_in, list) and len(rows_in) <= max_rows(s),
+        f"rows must be a list of at most {max_rows(s)}",
     )
     rows: list[Row] = []
     for i, r in enumerate(rows_in):
@@ -149,26 +155,43 @@ def model_accepts(m: pyo.ConcreteModel, s: Scenario, x: tuple[int, ...]) -> bool
     return True
 
 
-def accepted_mask(m: pyo.ConcreteModel, s: Scenario, matrices: np.ndarray) -> np.ndarray:
-    """Vectorised :func:`model_accepts` over an (n, |pairs|) 0/1 array.
+def _int(v: float) -> int:
+    if not float(v).is_integer():
+        raise ValueError(f"compiled row has non-integer data {v!r}")
+    return int(v)
 
-    Reads each compiled Pyomo row back as a linear form (coefficients, bounds)
-    so the check still sees exactly what the solver sees.
+
+def linear_rows(m: pyo.ConcreteModel, s: Scenario) -> list[LinearRow]:
+    """Read every compiled Pyomo row back as ``lb <= coef·x <= ub`` over ``s.pairs``.
+
+    This is what the solver sees, so checks built on it test the compiled
+    model, not the JSON.
     """
     col = {id(m.x[p]): k for k, p in enumerate(s.pairs)}
-    ok = np.ones(len(matrices), dtype=bool)
-    for con in m.rows.values():
+    out = []
+    for i, con in enumerate(m.rows.values()):
         repn = generate_standard_repn(con.body, compute_values=True)
         if repn.nonlinear_vars or repn.quadratic_vars:
             raise ValueError("compiled row is not linear")
-        coef = np.zeros(len(s.pairs))
+        coef = [0] * len(s.pairs)
         for var, a in zip(repn.linear_vars, repn.linear_coefs, strict=True):
-            coef[col[id(var)]] += a
-        lhs = matrices @ coef + float(repn.constant)
-        if con.has_lb():
-            ok &= lhs >= pyo.value(con.lower) - 1e-9
-        if con.has_ub():
-            ok &= lhs <= pyo.value(con.upper) + 1e-9
+            coef[col[id(var)]] += _int(a)
+        k = _int(repn.constant)
+        lb = _int(pyo.value(con.lower)) - k if con.has_lb() else None
+        ub = _int(pyo.value(con.upper)) - k if con.has_ub() else None
+        out.append(LinearRow(tuple(coef), lb, ub, f"compiled row {i}"))
+    return out
+
+
+def accepted_mask(m: pyo.ConcreteModel, s: Scenario, matrices: np.ndarray) -> np.ndarray:
+    """Vectorised :func:`model_accepts` over an (n, |pairs|) 0/1 array."""
+    ok = np.ones(len(matrices), dtype=bool)
+    for r in linear_rows(m, s):
+        lhs = matrices @ np.asarray(r.coef, dtype=float)
+        if r.lb is not None:
+            ok &= lhs >= r.lb
+        if r.ub is not None:
+            ok &= lhs <= r.ub
     return ok
 
 

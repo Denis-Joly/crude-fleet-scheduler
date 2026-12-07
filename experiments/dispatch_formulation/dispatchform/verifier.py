@@ -1,10 +1,14 @@
 """Independent ground truth over scenario facts.
 
 Deliberately imports nothing from :mod:`dispatchform.formulation` and never
-reads a reference formulation. It evaluates the dispatcher's rules as a plain
-Python predicate on a candidate 0/1 matrix and enumerates *every* matrix
-(at most 2**9 = 512 at v1 sizes), including incomplete assignments and
-vessels used more than once.
+reads a reference formulation. Two encodings of the dispatcher's rules, written
+separately and cross-checked by tests on every benchmark scenario:
+
+- :func:`satisfies_brief`, a plain Python predicate on a 0/1 matrix, used to
+  enumerate *every* matrix (512 at most at v1 sizes), including incomplete
+  assignments and vessels used more than once;
+- :func:`brief_rows`, the same rules as integer linear rows, used by the
+  solver-based check when enumeration is too large.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import product
 
+from dispatchform.linear import LinearRow, minimise
 from dispatchform.scenario import Scenario
 
 Matrix = tuple[int, ...]  # row-major over Scenario.pairs
@@ -44,6 +49,39 @@ def satisfies_brief(s: Scenario, x: Matrix) -> bool:
     if not all(a[p] for p in s.required):
         return False
     return not (s.budget is not None and plan_cost(s, x) > s.budget)
+
+
+def brief_rows(s: Scenario) -> list[LinearRow]:
+    """The brief's rules as ``lb <= coef·x <= ub`` rows over ``s.pairs``, from facts only."""
+    idx = {p: k for k, p in enumerate(s.pairs)}
+    n = len(s.pairs)
+
+    def unit(ps: list[tuple[str, str]]) -> tuple[int, ...]:
+        coef = [0] * n
+        for p in ps:
+            coef[idx[p]] = 1
+        return tuple(coef)
+
+    rows = []
+    for c in s.cargoes:
+        lo = 1 if s.cargo_rule == "exactly_once" else None
+        rows.append(LinearRow(unit([(v, c) for v in s.vessels]), lo, 1, f"cargo {c}"))
+    if s.vessel_cap is not None:
+        for v in s.vessels:
+            rows.append(LinearRow(unit([(v, c) for c in s.cargoes]), None, s.vessel_cap,
+                                  f"vessel {v} cap"))  # fmt: skip
+    for p in sorted(s.forbidden):
+        rows.append(LinearRow(unit([p]), None, 0, f"forbid {p}"))
+    for p in sorted(s.required):
+        rows.append(LinearRow(unit([p]), 1, None, f"require {p}"))
+    if s.budget is not None:
+        rows.append(LinearRow(tuple(s.cost[p] for p in s.pairs), None, s.budget, "budget"))
+    return rows
+
+
+def optimum_milp(s: Scenario, time_limit_s: float = 10.0) -> tuple[int, Matrix] | None:
+    """True optimum (and one optimal plan) without enumeration; ``None`` if infeasible."""
+    return minimise(len(s.pairs), brief_rows(s), [s.cost[p] for p in s.pairs], time_limit_s)
 
 
 @dataclass(frozen=True)

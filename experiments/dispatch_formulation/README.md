@@ -82,8 +82,9 @@ non-integer values are a recorded parse failure. Missing rows stay missing.
 
 1. **Ground truth** (`verifier.py`) is a plain Python predicate over the
    scenario facts. It imports no compiler, Pyomo or reference JSON (a test
-   enforces this). It enumerates every 0/1 matrix (≤ 512), including incomplete
-   plans and double-used vessels, and returns the feasible set and exact optimum.
+   enforces this). At benchmark sizes it enumerates every 0/1 matrix (≤ 512),
+   including incomplete plans and double-used vessels, and returns the feasible
+   set and exact optimum. Larger scenarios use the solver-based check below.
 2. The prediction is compiled to Pyomo (`formulation.py`). The **compiled
    constraints** are evaluated on the same matrices. Any disagreement yields a
    witness matrix.
@@ -93,6 +94,46 @@ non-integer values are a recorded parse failure. Missing rows stay missing.
    (feasible brief: optimal plan at the true optimum, ties accepted; infeasible
    brief: HiGHS proves infeasibility). Timeouts and solver errors are recorded
    separately.
+
+### Beyond enumeration: the solver-based check (`dispatchform/linear.py`)
+
+Enumeration stops at about 9 vessel–cargo pairs (512 plans). Above that,
+`score` switches automatically (`ENUMERATION_LIMIT = 9`) to an exact check
+that asks HiGHS questions instead of listing plans:
+
+- The brief's rules are written a second time, from the facts, as integer
+  linear rows (`verifier.brief_rows`). A test confirms these rows accept
+  exactly the plans the predicate accepts on every benchmark scenario.
+- The compiled prediction is read back as linear rows (`formulation.linear_rows`).
+- For each row on one side, one MILP looks for a 0/1 plan that satisfies
+  everything on the other side but breaks that row. This is done in both
+  directions. Because all data are integers, "breaks `a·x ≤ u`" is exactly
+  `a·x ≥ u + 1`, so every answer is a proof, not a tolerance call. If no such
+  plan exists, the feasible sets are equal. If one does, it is the witness.
+- Two exact shortcuts skip queries whose answer is already known: rules that
+  appear on both sides (after dropping bounds no 0/1 plan can break, so
+  `x = 0` and `x ≤ 0` match), and violations that 0/1 bounds rule out.
+- Every witness is re-checked against the plain predicate, so a solver bug
+  cannot silently flip a verdict. If HiGHS does not settle a query in time, the
+  verdict is recorded as `milp_undecided` and never counts as a pass.
+
+On all 1,364 frozen predictions it gives the same verdict as enumeration
+(`tests/test_scalable_verifier.py`). On synthetic fleets far past
+enumeration (`bench_verifier.py`, six hand-injected faults modelled on the
+LoRA model's real errors), each reference passes and every fault is caught
+with a confirmed witness:
+
+| vessels × cargoes | binaries | reference | faults caught | slowest check |
+|---|---:|---|---:|---:|
+| 10 × 15 | 150 | pass | 6/6 | 0.02 s |
+| 20 × 30 | 600 | pass | 6/6 | 0.16 s |
+| 40 × 60 | 2,400 | pass | 6/6 | 2.4 s |
+| 80 × 120 | 9,600 | pass | 6/6 | 49 s |
+
+(Apple M2 Max.) This is the same goal as
+equivalence checkers in the literature such as EquivaMap's variable-mapping
+check, but restricted to formulations over a shared set of decision
+variables, where it is exact and needs no language model.
 
 The scheduler's `solve_level1` is a **test oracle only** (`crosscheck.py`,
 port bans mapped to draft limits). Using it for scoring would restore rules the
@@ -264,6 +305,7 @@ python3.13 -m venv .venv
 .venv/bin/python experiments/dispatch_formulation/run_demo.py                    # replay faults + saved model output
 .venv/bin/python experiments/dispatch_formulation/report.py                      # rebuild results/RESULTS.md from predictions/
 .venv/bin/python experiments/dispatch_formulation/build_benchmark.py --check     # regenerate benchmark (~30 s), compare frozen hashes
+.venv/bin/python experiments/dispatch_formulation/bench_verifier.py             # solver-based verifier up to 40x60 (~10 s)
 .venv/bin/python -m pytest experiments/dispatch_formulation tests                 # experiment + original scheduler tests
 ```
 

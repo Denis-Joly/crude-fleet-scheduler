@@ -32,8 +32,14 @@ class Scenario:
     family_id: str = ""  # evaluator metadata, never shown to the model
 
     def __post_init__(self) -> None:
-        if not (1 <= len(self.cargoes) <= 3 and 2 <= len(self.vessels) <= 3):
-            raise ValueError("v1 scenarios use 2-3 vessels and 1-3 cargoes")
+        # Any size is valid here; the v1 benchmark's 2-3 x 1-3 range is enforced by
+        # benchmark.check_benchmark, and evaluate.score picks a verifier by size.
+        if not (self.vessels and self.cargoes):
+            raise ValueError("a scenario needs at least one vessel and one cargo")
+        if len(set(self.vessels)) != len(self.vessels) or len(set(self.cargoes)) != len(
+            self.cargoes
+        ):
+            raise ValueError("vessel and cargo names must be unique")
         for v in self.vessels:
             for c in self.cargoes:
                 cost = self.cost.get((v, c))
