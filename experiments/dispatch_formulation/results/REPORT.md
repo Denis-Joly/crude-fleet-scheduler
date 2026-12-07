@@ -117,6 +117,21 @@ Training ran on CPU because the MPS backward pass on this machine (torch
 The adapter has 2.18 M trainable parameters (0.14% of the model) and is
 8 MB on disk.
 
+## Harder benchmark (v2 stress test)
+
+A second frozen set, evaluation only, asks how far the v1-trained adapter
+carries (README, "Benchmark v2"). On 420 items it passes **67.9%** (base
+21.9%; LoRA − base +46.0 pp, 95% CI +40.7 to +51.2), against 99.0% on v1
+test. By slice: new wording 78.3%, distractors 40.0%, larger fleets 82.5%
+(95.0% at 4x4 down to 67.5% at 8x10), hand-written 55.0% (20 briefs,
+pending human audit).
+
+The drop is concentrated in three behaviours: permissions ("Nothing
+prevents Hazel from carrying Reef") turned into requirements, "Only X may
+take C" turned into a requirement instead of bans on the other vessels, and
+bans dropped as the number of rules grows. The v1 result therefore reflects
+the training templates more than it reflects reading dispatch language.
+
 ## Verifier at scale
 
 The benchmark scenarios are small enough to enumerate (at most 512 plans).

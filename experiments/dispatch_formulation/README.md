@@ -35,6 +35,11 @@ The CI is a paired bootstrap over scenario families. The benchmark is
 synthetic and templated (one phrasing per rule kind in test), so this is
 generalisation *within* that family, not to free-form dispatcher text.
 
+**On the harder v2 stress set the same adapter drops to 67.9%** (285/420;
+base 21.9%): it turns permissions ("Nothing prevents Hazel from carrying
+Reef") and "Only Birch may take East" into requirements, and drops bans as
+fleets grow. See [Benchmark v2](#benchmark-v2-stress-test-benchmark_v2).
+
 ### 3. When can the solver say "optimal" about the wrong problem?
 
 > Lift both cargoes exactly once. Each vessel can take at most one cargo.
@@ -288,6 +293,59 @@ from `predictions/` alone. LoRA is compared with base by a **paired bootstrap
 over families** (10,000 resamples, seed 0): siblings and paraphrases of one
 family are resampled together, because they are not independent.
 
+## Benchmark v2: stress test (`benchmark_v2/`)
+
+A frozen, **evaluation-only** set for asking how far the v1-trained model
+carries. Nothing in it is trained on, and no scenario repeats a v1 problem.
+Built by `build_benchmark_v2.py` (`--check` regenerates and compares hashes);
+details in [benchmark_v2/REPORT.md](benchmark_v2/REPORT.md).
+
+| slice | items | what changes from v1 |
+|---|---:|---|
+| `v2_wording` | 120 | v1 sizes, wording v1 never used (`briefs_v2.py`): grouped bans, "only X may take C", pronouns, passives, `$64` / "64 dollars" |
+| `v2_distractor` | 120 | v1 training wording plus sentences that are **not** rules: irrelevant detail, permissions ("Nothing prevents Hazel from carrying Reef"), restatements |
+| `v2_scale` | 160 | 4x4, 5x6, 6x8 and 8x10 fleets in v1 training wording, scored by the solver-based verifier |
+| `v2_written` | 20 | free-form briefs written by Claude during development, **pending human audit** (`dispatchform/written_v2.py`) |
+
+The generator checks that every `v2_wording` brief states exactly the
+scenario's facts, every reference passes the verifier, and no v2 template is a
+v1 template. Same prompt and worked example as v1; up to 768 new tokens (the
+longest v2 reference is 575).
+
+| semantic pass ([RESULTS_v2.md](results/RESULTS_v2.md)) | constant | base, 1-shot | LoRA (v1 epoch 3) | LoRA − base, 95% CI |
+|---|---:|---:|---:|---|
+| v1 test, for reference (200) | 5.0% | 32.5% | 99.0% | +66.5 pp (+60.3, +72.4) |
+| **all v2 (420)** | 11.0% | 21.9% | **67.9%** | +46.0 pp (+40.7, +51.2) |
+| new wording (120) | 9.2% | 25.8% | 78.3% | +52.5 pp (+42.5, +62.5) |
+| distractors (120) | 5.8% | 25.8% | **40.0%** | +14.2 pp (+6.7, +21.7) |
+| larger fleets (160) | 16.9% | 16.9% | 82.5% | +65.6 pp (+57.5, +73.1) |
+| hand-written (20) | 5.0% | 15.0% | 55.0% | +40.0 pp (+15.0, +65.0) |
+
+Larger fleets, LoRA: 4x4 95.0%, 5x6 80.0%, 6x8 87.5%, 8x10 67.5% (40 each).
+The base model is cut off at the token limit on 33% of them.
+
+**What breaks** (LoRA failures, counted by comparing predicted rows with the
+reference):
+
+- **Permissions become requirements.** In the distractor slice, 46 of the
+  extra rows are `pair == 1` for exactly the pair a permission sentence
+  mentions. Briefs with a permission pass 38/107; those without pass 10/13.
+  Irrelevant sentences also leak in as invented rows (cargo "Dry Dock",
+  selector "early_arrival").
+- **Exclusive framing is read as a requirement.** "Only Birch may take
+  East" should ban every other vessel from East; the model often writes
+  Birch→East = 1 instead. Wording briefs with that construction pass 15/33.
+  Grouped bans (10/11) and pronouns (7/10) mostly survive. Briefs with none
+  of the three constructions pass 66/72.
+- **Bans are dropped as fleets grow.** In the scale slice, 34 of the
+  differences are missing `pair == 0` rows.
+
+These are failures to *ignore* or to *negate* language, not failures to
+produce the format: LoRA output is valid JSON on 95.7% of v2. The obvious
+next step is training data containing permissions, exclusive framing and
+distractors, evaluated on a newly reserved set, because these errors have
+now been read.
+
 ## Commands (run from the repo root)
 
 **Fresh setup.** Python ≥ 3.11; results were produced with CPython 3.13.7.
@@ -306,6 +364,7 @@ python3.13 -m venv .venv
 .venv/bin/python experiments/dispatch_formulation/report.py                      # rebuild results/RESULTS.md from predictions/
 .venv/bin/python experiments/dispatch_formulation/build_benchmark.py --check     # regenerate benchmark (~30 s), compare frozen hashes
 .venv/bin/python experiments/dispatch_formulation/bench_verifier.py             # solver-based verifier up to 40x60 (~10 s)
+.venv/bin/python experiments/dispatch_formulation/build_benchmark_v2.py --check  # regenerate v2 stress set (~10 s), compare hash
 .venv/bin/python -m pytest experiments/dispatch_formulation tests                 # experiment + original scheduler tests
 ```
 
@@ -322,6 +381,10 @@ regenerates `fixtures/`.
 .venv/bin/python experiments/dispatch_formulation/predict.py --method base --split val
 .venv/bin/python experiments/dispatch_formulation/predict.py --method base --split test
 .venv/bin/python experiments/dispatch_formulation/predict.py --method base --split dev    # demo cases
+.venv/bin/python experiments/dispatch_formulation/predict.py --method constant --split stress   # v2
+.venv/bin/python experiments/dispatch_formulation/predict.py --method base --split stress
+.venv/bin/python experiments/dispatch_formulation/predict.py --method lora --split stress \
+  --adapter experiments/dispatch_formulation/runs/full/epoch3
 ```
 
 **Training** (CPU fp32, ~4.7 h on an M2 Max; long runs go in tmux; add

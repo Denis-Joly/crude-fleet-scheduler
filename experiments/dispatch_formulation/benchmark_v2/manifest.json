@@ -1,0 +1,12 @@
+{
+ "generator_version": 2,
+ "master_seed": "dispatch-formulation-v2-stress",
+ "items": 420,
+ "sha256": "2e1a10b47bf6cea58d8c8835573033a22182301c4c616ff233d071057bc54053",
+ "slices": {
+  "v2_wording": 120,
+  "v2_distractor": 120,
+  "v2_scale": 160,
+  "v2_written": 20
+ }
+}

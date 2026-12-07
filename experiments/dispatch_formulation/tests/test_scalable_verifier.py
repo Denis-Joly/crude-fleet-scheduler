@@ -86,7 +86,7 @@ def test_milp_agrees_on_hand_injected_faults(name: str, sid: str) -> None:
 @pytest.mark.slow
 def test_milp_agrees_on_every_frozen_prediction() -> None:
     by_id = {i["item_id"]: i for i in ITEMS}
-    paths = sorted((HERE / "predictions").glob("*.jsonl"))
+    paths = [p for p in sorted((HERE / "predictions").glob("*.jsonl")) if "_stress" not in p.name]
     assert paths
     for path in paths:
         for line in path.read_text().splitlines():

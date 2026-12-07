@@ -32,21 +32,29 @@ CONSTANT = {"version": 1, "objective": {"sense": "min", "expression": "total_cos
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--method", choices=["constant", "base", "lora"], required=True)
-    ap.add_argument("--split", choices=["dev", "train", "val", "test"], required=True)
+    ap.add_argument("--split", choices=["dev", "train", "val", "test", "stress"], required=True,
+                    help="'stress' = the v2 stress-test set in benchmark_v2/")  # fmt: skip
     ap.add_argument("--adapter", type=Path)
     ap.add_argument("--name", help="output name (default: method)")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--batch-size", type=int, default=8)
-    ap.add_argument("--max-new-tokens", type=int, default=384)
+    ap.add_argument("--max-new-tokens", type=int,
+                    help="default 384 for v1 splits, 768 for stress (longest v2 reference: 575)")  # fmt: skip
     ap.add_argument("--device", help="override auto-detected device (cuda > mps > cpu)")
     ap.add_argument("--out-dir", type=Path, default=HERE / "predictions")
     a = ap.parse_args()
     if (a.method == "lora") != (a.adapter is not None):
         ap.error("--adapter is required for, and only for, --method lora")
 
+    if a.max_new_tokens is None:
+        a.max_new_tokens = 768 if a.split == "stress" else 384
     items_all = load_items(HERE / "benchmark")
-    items = [it for it in items_all if it["split"] == a.split][: a.limit]
-    example = pick_example([it for it in items_all if it["split"] == "train"])
+    if a.split == "stress":
+        path = HERE / "benchmark_v2" / "stress.jsonl"
+        items = [json.loads(line) for line in path.read_text().splitlines()][: a.limit]
+    else:
+        items = [it for it in items_all if it["split"] == a.split][: a.limit]
+    example = pick_example([it for it in items_all if it["split"] == "train"])  # always v1 train
     name = a.name or a.method
     a.out_dir.mkdir(parents=True, exist_ok=True)
     out = a.out_dir / f"{name}_{a.split}.jsonl"

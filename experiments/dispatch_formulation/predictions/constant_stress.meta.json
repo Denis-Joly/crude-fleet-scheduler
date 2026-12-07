@@ -1,0 +1,11 @@
+{
+ "method": "constant",
+ "split": "stress",
+ "prompt_version": 1,
+ "worked_example": "train-0023-a-cf/r0",
+ "decoding": "greedy",
+ "max_new_tokens": 768,
+ "batch_size": 8,
+ "model_revision": "constant",
+ "elapsed_s_last_run": 4.2
+}
