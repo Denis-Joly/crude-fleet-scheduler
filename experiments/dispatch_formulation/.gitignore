@@ -1,0 +1,7 @@
+# Training state and intermediate checkpoints are reproducible from train.py.
+# Tracked: runs/full/epoch3 (the selected adapter, 8 MB), logs, metadata.
+runs/**/state.pt
+runs/full/epoch1/
+runs/full/epoch2/
+runs/overfit16/epoch*/
+runs/overfit16/final/

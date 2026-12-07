@@ -1,0 +1,12 @@
+{
+ "first_loss": 0.05996,
+ "last_loss": 0.00416,
+ "lora_B_max_abs": 0.003727958770468831,
+ "adapter_changed": true,
+ "reload_reproduces_predictions": true,
+ "semantic_pass_on_trained_items": "16/16",
+ "max_sequence_tokens": 926,
+ "context_window": 32768,
+ "peak_memory_gb": 0.0,
+ "train_tokens_per_s": 171.0
+}

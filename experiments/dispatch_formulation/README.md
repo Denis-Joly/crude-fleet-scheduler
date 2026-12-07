@@ -1,0 +1,326 @@
+# Dispatch brief → integer-programming formulation
+
+Can a small language model (`Qwen2.5-Coder-1.5B-Instruct`) turn a
+dispatcher's English brief plus a vessel–cargo cost table into the right
+optimisation model? Every prediction is compiled with Pyomo, solved with
+HiGHS, and checked against an independent verifier that enumerates every
+plan. Full write-up: [results/REPORT.md](results/REPORT.md).
+
+### 1. What must the model produce?
+
+A versioned JSON formulation: the objective plus constraint rows over binary
+`x[vessel, cargo]`. The compiler supplies the variables and costs; the model
+supplies only the rows.
+
+```json
+{"version": 1, "objective": {"sense": "min", "expression": "total_cost"},
+ "rows": [{"selector": "each_cargo", "op": "==", "rhs": 1},
+          {"selector": "each_vessel", "op": "<=", "rhs": 1},
+          {"selector": "pair", "vessel": "Aster", "cargo": "East", "op": "==", "rhs": 0}]}
+```
+
+### 2. How often does fine-tuning help on unseen briefs?
+
+On 200 held-out test briefs, a prediction passes when it allows exactly the
+plans the brief allows and HiGHS returns a verified answer:
+
+| semantic pass | constant rows (ignores brief) | base model, 1-shot | **LoRA fine-tune** | LoRA − base, 95% CI |
+|---|---:|---:|---:|---|
+| all test (200) | 5.0% | 32.5% | **99.0%** | **+66.5 pp** (+60.3, +72.4) |
+| seen combinations, unseen phrasing (100) | 4.0% | 25.0% | **100%** | +75.0 pp (+66.7, +83.0) |
+| held-out rule combinations (100) | 6.0% | 40.0% | **98.0%** | +58.0 pp (+49.5, +66.7) |
+| feasible briefs only (156) | 1.9% | 16.0% | **98.7%** | |
+
+The CI is a paired bootstrap over scenario families. The benchmark is
+synthetic and templated (one phrasing per rule kind in test), so this is
+generalisation *within* that family, not to free-form dispatcher text.
+
+### 3. When can the solver say "optimal" about the wrong problem?
+
+> Lift both cargoes exactly once. Each vessel can take at most one cargo.
+> Aster cannot enter the discharge port for East. Minimise total cost.
+
+| fixture | costs (Aster E/W, Birch E/W) | correct | **hand-injected fault**: port row deleted |
+|---|---|---|---|
+| `port_a` | 1/4, 5/1 | Birch→East, Aster→West, **USD 9** | HiGHS "optimal" at USD 2 using Aster→East. **FAIL** |
+| `port_b` | 4/1, 1/5 | Birch→East, Aster→West, **USD 2** | HiGHS "optimal" at USD 2, the right plan, still **FAIL**: it accepts Aster→East, Birch→West (USD 9) |
+
+Whenever the formulation is wrong but still feasible: HiGHS certifies
+optimality for the problem it was given, not the one in the brief. Comparing
+costs catches the error only when the optimum moves (`port_a`); comparing
+feasible sets catches it either way (`port_b`). The faults above were written
+by hand to test the verifier. The
+fine-tuned model produced **real** instances (replayed by `run_demo.py`):
+
+- `test_heldout_combo-0027-a`: the brief bans Dahlia from **Delta**; the
+  model banned Dahlia from **Bay**. HiGHS: "optimal", USD 27, which is the
+  true optimum. A cost-only metric passes it; the verifier finds a plan the
+  brief allows and the model forbids.
+- `test_heldout_combo-0039-a-cf`: the model dropped "Kestrel must carry
+  Coast". HiGHS: "optimal", USD 21, for a plan the brief forbids (true
+  optimum USD 42).
+
+Run it on CPU with no model download:
+`.venv/bin/python experiments/dispatch_formulation/run_demo.py`.
+
+---
+
+## What the model must produce (details)
+
+| selector | row(s) built | example |
+|---|---|---|
+| `each_cargo` | Σ_v x[v,c] op rhs, for every cargo | `{"selector":"each_cargo","op":"==","rhs":1}` |
+| `each_vessel` | Σ_c x[v,c] op rhs, for every vessel | `{"selector":"each_vessel","op":"<=","rhs":1}` |
+| `pair` | x[vessel,cargo] op rhs | `{"selector":"pair","vessel":"Aster","cargo":"East","op":"==","rhs":0}` |
+| `total_cost` | Σ cost·x op rhs | `{"selector":"total_cost","op":"<=","rhs":12}` |
+
+`op` ∈ `==`, `<=`, `>=`; `rhs` is an integer. Objective:
+`{"sense":"min","expression":"total_cost"}`. Unknown keys, IDs, ops or
+non-integer values are a recorded parse failure. Missing rows stay missing.
+
+## How a prediction is scored (`dispatchform/evaluate.py`)
+
+1. **Ground truth** (`verifier.py`) is a plain Python predicate over the
+   scenario facts. It imports no compiler, Pyomo or reference JSON (a test
+   enforces this). It enumerates every 0/1 matrix (≤ 512), including incomplete
+   plans and double-used vessels, and returns the feasible set and exact optimum.
+2. The prediction is compiled to Pyomo (`formulation.py`). The **compiled
+   constraints** are evaluated on the same matrices. Any disagreement yields a
+   witness matrix.
+3. HiGHS solves the prediction. The returned plan's cost is recomputed from the
+   input table.
+4. `semantic_pass` = valid output ∧ `min total_cost` ∧ identical feasible sets ∧
+   (feasible brief: optimal plan at the true optimum, ties accepted; infeasible
+   brief: HiGHS proves infeasibility). Timeouts and solver errors are recorded
+   separately.
+
+The scheduler's `solve_level1` is a **test oracle only** (`crosscheck.py`,
+port bans mapped to draft limits). Using it for scoring would restore rules the
+prediction left out.
+
+## Frozen benchmark (`benchmark/`, see [REPORT.md](benchmark/REPORT.md))
+
+| split | slice | phrasing | scenarios | items |
+|---|---|---|---:|---:|
+| dev | hand-written (incl. both demo fixtures) + generated | hand / train | 32 | 32 |
+| train | train | train pool | 800 | 1600 (2 paraphrases each) |
+| val | seen combinations, new phrasing / reserved combinations | val pool / train pool | 50 + 50 | 100 |
+| test | seen combinations, unseen phrasing / held-out combinations | test pool / train pool | 100 + 100 | 200 |
+
+The generator samples scenario facts first, labels them with the independent
+verifier, and then renders the brief (`briefs.py`) and the reference
+(`reference.py`) through separate functions. Entity order, names, costs,
+sentence order, phrasing and rule combination all vary. About a fifth of
+scenarios have a counterfactual sibling in the same family and split. A sibling
+either flips one "must carry" to "cannot carry", or the reverse, changing a
+single sentence; or it moves the budget across feasibility.
+
+Each scenario carries an effect label:
+- `binding`: dropping one rule changes the optimum.
+- `slack`: no single rule changes it.
+- `infeasible`: no plan satisfies the brief.
+
+Three pools of hand-written templates keep validation and test phrasings out of
+training. The 6 test and 2 validation combinations are declared in
+`benchmark.py` and `manifest.json`. Every individual rule value still appears in
+training.
+
+`check_benchmark` fails on any of these:
+- a family that crosses splits;
+- two splits sharing a scenario with the same cost table and feasible set up to
+  renaming or permutation;
+- a missing slice;
+- a held-out combination present in training;
+- a rule value never seen in training.
+
+The build refuses to write unless every reference passes the verifier. The
+test set was frozen before any prompt or checkpoint was chosen. Results
+describe generalisation *within* this synthetic benchmark.
+
+## Milestone 3: baselines and LoRA fine-tune
+
+Model: `Qwen/Qwen2.5-Coder-1.5B-Instruct`, pinned to revision `2e1fd397`
+(`dispatchform/llm.py`). Every method sees the same chat prompt
+(`dispatchform/prompting.py`, `PROMPT_VERSION = 1`): the schema as a system
+message, one fixed worked example from train (`train-0023-a-cf/r0`), then the
+scenario. Decoding is greedy with at most 384 new tokens.
+
+| method | what it is |
+|---|---|
+| `constant` | Ignores the brief: always `each_cargo == 1`, `each_vessel <= 1`, `min total_cost` |
+| `base` | The untuned model with the one worked example |
+| `lora` | Same prompt; LoRA rank 16, alpha 32, on `q_proj`/`v_proj`; AdamW, lr 2e-4, 20 warmup steps then linear decay; effective batch 16 (4 × 4 accumulation); 3 epochs over 1,600 train items (300 steps). Loss on completion tokens only. The epoch is chosen by validation semantic pass rate; test is run once, on that epoch only |
+
+### Baselines on test (`results/RESULTS.md`)
+
+| semantic pass | constant | base, 1-shot |
+|---|---:|---:|
+| all test (200) | 5.0% | 32.5% |
+| seen combinations, unseen phrasing (100) | 4.0% | 25.0% |
+| held-out combinations (100) | 6.0% | 40.0% |
+| feasible briefs (156) | 1.9% | 16.0% |
+| infeasible briefs (44) | 15.9% | 90.9% |
+
+On validation: constant 4/100, base 26/100.
+
+**The base model's infeasible-brief score is inflated.** It often adds rules
+the brief never states. On an infeasible brief, any contradictory formulation
+has the same empty feasible set as the reference, so it passes. Read the
+feasible-brief row (16%) as the honest figure. The same effect explains why
+the held-out-combination slice scores above the seen one: it has more
+infeasible briefs (32 vs 12). A cost-only metric would also mislead in the
+other direction: the constant baseline reaches the right optimum on 16% of
+feasible briefs with a wrong formulation.
+
+### LoRA result
+
+| epoch | val semantic pass | val feasible | val infeasible |
+|---:|---:|---:|---:|
+| 1 | 98/100 | 82/84 | 16/16 |
+| 2 | 97/100 | 81/84 | 16/16 |
+| **3 (selected)** | **99/100** | **83/84** | **16/16** |
+
+The epochs differ by one or two briefs, which is within noise; the rule
+fixed in advance (highest validation pass rate) picks epoch 3. Training took
+4.7 h on CPU (300 steps, 2.18 M trainable parameters, peak RSS 39.7 GB).
+
+| test, semantic pass | constant | base | LoRA (epoch 3) | LoRA − base, 95% CI |
+|---|---:|---:|---:|---|
+| all (200) | 5.0% | 32.5% | **99.0%** | +66.5 pp (+60.3, +72.4) |
+| seen combinations, unseen phrasing (100) | 4.0% | 25.0% | **100%** | +75.0 pp (+66.7, +83.0) |
+| held-out combinations (100) | 6.0% | 40.0% | **98.0%** | +58.0 pp (+49.5, +66.7) |
+| feasible briefs (156) | 1.9% | 16.0% | **98.7%** | |
+| infeasible briefs (44) | 15.9% | 90.9% | **100%** | |
+
+Every remaining failure, on validation and test and in every epoch, is in the
+`pair` rows: a rule dropped, a vessel or cargo name swapped, or a rule added.
+Two epoch-2 validation outputs also emitted a `pair` row with no `cargo`; the
+validator rejects those as malformed. The two test failures (epoch 3) are both
+held-out combinations:
+- `test_heldout_combo-0027-a`: the ban "Dahlia cannot enter … Delta" became
+  Dahlia/**Bay**. The optimum is unchanged (USD 27), so a cost-only metric
+  would pass it.
+- `test_heldout_combo-0039-a-cf`: "Kestrel must carry Coast" was dropped;
+  HiGHS returns USD 21 for a plan the brief forbids (true optimum USD 42).
+
+**What this does and does not show.** The model learned the formulation
+language and this benchmark's phrasings, and it generalises to rule
+combinations it never trained on. The benchmark is templated, with one
+phrasing per rule type in each of the validation and test pools, so the
+result says nothing about free-form briefs written by real dispatchers.
+
+**Protocol note.** At the user's request, the epoch-1 adapter was run on test
+(`predictions/lora_epoch1_test.jsonl`) before epochs 2–3 existed. The epoch
+used for the headline result is still chosen on validation alone.
+
+### Overfit check (passed)
+
+Before the full run, 40 steps on 16 train items: loss 0.060 → 0.004,
+gradient norms 0.08–0.28, all 16 items pass semantically, the adapter weights
+changed, and reloading the saved adapter reproduces the predictions
+(`runs/overfit16/overfit_report.json`).
+
+### Why training runs on CPU
+
+On this machine (Apple M2 Max, torch 2.15, MPS backend) the **backward pass
+is unreliable**: at random steps it returns gradient norms of 1e3–1e7 for a
+batch whose CPU gradient norm is about 0.2. This happens with SDPA and eager
+attention and in both bf16 and fp32. Repeated reads of the same gradient
+agree, so it is not a read race. Clipping hid it: loss rose during an early
+MPS run while the logged (post-clip) norm looked normal. The forward pass on
+MPS matches CPU, so:
+
+- training defaults to `--device cpu`, fp32 (about 240 tokens/s, ~55 s per
+  step, ~4.5 h for the full run with other jobs idle);
+- inference (`predict.py`) uses MPS in bf16;
+- `clip_grad_norm` computes the pre-clip norm and raises
+  `FloatingPointError` if it is non-finite or above 1e3, so a corrupt step
+  stops the run rather than silently training on it.
+
+On CUDA neither workaround should be needed; pass `--device cuda`.
+
+### Metrics and uncertainty (`dispatchform/metrics.py`, `report.py`)
+
+Each prediction is stored as a full record (raw output, finish reason, model
+revision, adapter hash, verdict). `report.py` rebuilds `results/RESULTS.md`
+from `predictions/` alone. LoRA is compared with base by a **paired bootstrap
+over families** (10,000 resamples, seed 0): siblings and paraphrases of one
+family are resampled together, because they are not independent.
+
+## Commands (run from the repo root)
+
+**Fresh setup.** Python ≥ 3.11; results were produced with CPython 3.13.7.
+
+```bash
+git clone https://github.com/Denis-Joly/crude-fleet-scheduler.git && cd crude-fleet-scheduler
+python3.13 -m venv .venv
+.venv/bin/pip install -e '.[dev]'              # verifier, benchmark, demo, tests, report (CPU only)
+.venv/bin/pip install -e '.[dev,research]'     # + torch, transformers, peft, accelerate for predict/train
+```
+
+**No model needed** (CPU, seconds):
+
+```bash
+.venv/bin/python experiments/dispatch_formulation/run_demo.py                    # replay faults + saved model output
+.venv/bin/python experiments/dispatch_formulation/report.py                      # rebuild results/RESULTS.md from predictions/
+.venv/bin/python experiments/dispatch_formulation/build_benchmark.py --check     # regenerate benchmark (~30 s), compare frozen hashes
+.venv/bin/python -m pytest experiments/dispatch_formulation tests                 # experiment + original scheduler tests
+```
+
+`report.py` reads only `predictions/` and `benchmark/`; a second run rewrites
+an identical `RESULTS.md`. `build_benchmark.py` without `--check` rewrites
+`benchmark/` and changes the frozen hashes; `run_demo.py --write-fixtures`
+regenerates `fixtures/`.
+
+**Baselines and evaluation** (downloads the pinned model, ~3 GB; ~3–6 min per
+200 briefs on Apple-silicon MPS):
+
+```bash
+.venv/bin/python experiments/dispatch_formulation/predict.py --method constant --split test
+.venv/bin/python experiments/dispatch_formulation/predict.py --method base --split val
+.venv/bin/python experiments/dispatch_formulation/predict.py --method base --split test
+.venv/bin/python experiments/dispatch_formulation/predict.py --method base --split dev    # demo cases
+```
+
+**Training** (CPU fp32, ~4.7 h on an M2 Max; long runs go in tmux; add
+`--resume` to continue after an interruption):
+
+```bash
+.venv/bin/python experiments/dispatch_formulation/train.py --overfit-check --out runs/overfit16
+tmux new -s lora_full
+caffeinate -i .venv/bin/python experiments/dispatch_formulation/train.py --out runs/full --device cpu 2>&1 | tee logs/lora_full_$(date +%Y%m%d_%H%M%S).log
+```
+
+**Checkpoint selection and test** (validation picks the epoch; test runs once):
+
+```bash
+for k in 1 2 3; do .venv/bin/python experiments/dispatch_formulation/predict.py --method lora --split val \
+  --adapter experiments/dispatch_formulation/runs/full/epoch$k --name lora_epoch$k; done
+.venv/bin/python experiments/dispatch_formulation/predict.py --method lora --split test \
+  --adapter experiments/dispatch_formulation/runs/full/epoch3 --name lora
+.venv/bin/python experiments/dispatch_formulation/predict.py --method lora --split dev \
+  --adapter experiments/dispatch_formulation/runs/full/epoch3
+.venv/bin/python experiments/dispatch_formulation/report.py
+```
+
+**Adapter.** The selected adapter is committed at `runs/full/epoch3`
+(8 MB, sha256 `214eec7a…`, recorded in `predictions/lora_test.meta.json`).
+Epochs 1–2 and optimizer state are not committed; `train.py` with seed 0
+regenerates them. Retraining was not repeated, so bitwise equality of a
+retrained adapter is not claimed; compare its validation pass rate instead.
+
+`predict.py` appends records in chunks and skips items already written, so
+rerunning it resumes. The demo's faulty predictions are **hand-injected
+faults** (`source: hand_injected_fault:*`), not model output.
+
+## Milestone 1 exit tests (`tests/test_milestone1.py`)
+
+Reference formulations pass all 7 dev fixtures: both port cases, a tied
+optimum, infeasible and feasible budgets, an essential required pairing, and
+the vessel-capacity case. Reordered or split rows with a redundant bound also
+pass. Twelve hand-injected faults fail on their witness fixture: delete,
+reverse and tighten port, vessel, required-pair and budget rows; loosen cargo
+coverage; maximise. Malformed outputs are recorded as failures and do not crash.
+
+Hashes were produced with CPython 3.13. Generation uses only the standard-library
+`random` module with string seeds and `json` output.

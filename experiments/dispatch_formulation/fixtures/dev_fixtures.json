@@ -1,0 +1,234 @@
+[
+ {
+  "scenario_id": "port_a",
+  "family_id": "demo-port",
+  "vessels": [
+   "Aster",
+   "Birch"
+  ],
+  "cargoes": [
+   "East",
+   "West"
+  ],
+  "cost_usd": {
+   "Aster": {
+    "East": 1,
+    "West": 4
+   },
+   "Birch": {
+    "East": 5,
+    "West": 1
+   }
+  },
+  "brief": "Lift both cargoes exactly once. Each vessel can take at most one cargo. Aster cannot enter the discharge port for East. Minimise total cost.",
+  "facts": {
+   "cargo_rule": "exactly_once",
+   "vessel_cap": 1,
+   "forbidden": [
+    [
+     "Aster",
+     "East"
+    ]
+   ],
+   "required": [],
+   "budget": null
+  }
+ },
+ {
+  "scenario_id": "port_b",
+  "family_id": "demo-port",
+  "vessels": [
+   "Aster",
+   "Birch"
+  ],
+  "cargoes": [
+   "East",
+   "West"
+  ],
+  "cost_usd": {
+   "Aster": {
+    "East": 4,
+    "West": 1
+   },
+   "Birch": {
+    "East": 1,
+    "West": 5
+   }
+  },
+  "brief": "Lift both cargoes exactly once. Each vessel can take at most one cargo. Aster cannot enter the discharge port for East. Minimise total cost.",
+  "facts": {
+   "cargo_rule": "exactly_once",
+   "vessel_cap": 1,
+   "forbidden": [
+    [
+     "Aster",
+     "East"
+    ]
+   ],
+   "required": [],
+   "budget": null
+  }
+ },
+ {
+  "scenario_id": "tied",
+  "family_id": "dev-tie",
+  "vessels": [
+   "Aster",
+   "Birch"
+  ],
+  "cargoes": [
+   "East"
+  ],
+  "cost_usd": {
+   "Aster": {
+    "East": 3
+   },
+   "Birch": {
+    "East": 3
+   }
+  },
+  "brief": "Lift East exactly once. Each vessel can take at most one cargo. Minimise total cost.",
+  "facts": {
+   "cargo_rule": "exactly_once",
+   "vessel_cap": 1,
+   "forbidden": [],
+   "required": [],
+   "budget": null
+  }
+ },
+ {
+  "scenario_id": "budget_infeasible",
+  "family_id": "dev-budget",
+  "vessels": [
+   "Aster",
+   "Birch"
+  ],
+  "cargoes": [
+   "East",
+   "West"
+  ],
+  "cost_usd": {
+   "Aster": {
+    "East": 1,
+    "West": 4
+   },
+   "Birch": {
+    "East": 5,
+    "West": 1
+   }
+  },
+  "brief": "Lift both cargoes exactly once. Each vessel can take at most one cargo. Aster cannot enter the discharge port for East. Total spend must not exceed USD 8. Minimise total cost.",
+  "facts": {
+   "cargo_rule": "exactly_once",
+   "vessel_cap": 1,
+   "forbidden": [
+    [
+     "Aster",
+     "East"
+    ]
+   ],
+   "required": [],
+   "budget": 8
+  }
+ },
+ {
+  "scenario_id": "budget_feasible",
+  "family_id": "dev-budget",
+  "vessels": [
+   "Aster",
+   "Birch"
+  ],
+  "cargoes": [
+   "East",
+   "West"
+  ],
+  "cost_usd": {
+   "Aster": {
+    "East": 1,
+    "West": 4
+   },
+   "Birch": {
+    "East": 5,
+    "West": 1
+   }
+  },
+  "brief": "Lift both cargoes exactly once. Each vessel can take at most one cargo. Aster cannot enter the discharge port for East. Total spend must not exceed USD 10. Minimise total cost.",
+  "facts": {
+   "cargo_rule": "exactly_once",
+   "vessel_cap": 1,
+   "forbidden": [
+    [
+     "Aster",
+     "East"
+    ]
+   ],
+   "required": [],
+   "budget": 10
+  }
+ },
+ {
+  "scenario_id": "required_pair",
+  "family_id": "dev-required",
+  "vessels": [
+   "Aster",
+   "Birch"
+  ],
+  "cargoes": [
+   "East",
+   "West"
+  ],
+  "cost_usd": {
+   "Aster": {
+    "East": 1,
+    "West": 4
+   },
+   "Birch": {
+    "East": 5,
+    "West": 1
+   }
+  },
+  "brief": "Lift both cargoes exactly once. Each vessel can take at most one cargo. Birch must carry East. Minimise total cost.",
+  "facts": {
+   "cargo_rule": "exactly_once",
+   "vessel_cap": 1,
+   "forbidden": [],
+   "required": [
+    [
+     "Birch",
+     "East"
+    ]
+   ],
+   "budget": null
+  }
+ },
+ {
+  "scenario_id": "vessel_cap",
+  "family_id": "dev-cap",
+  "vessels": [
+   "Aster",
+   "Birch"
+  ],
+  "cargoes": [
+   "East",
+   "West"
+  ],
+  "cost_usd": {
+   "Aster": {
+    "East": 1,
+    "West": 1
+   },
+   "Birch": {
+    "East": 5,
+    "West": 5
+   }
+  },
+  "brief": "Lift both cargoes exactly once. Each vessel can take at most one cargo. Minimise total cost.",
+  "facts": {
+   "cargo_rule": "exactly_once",
+   "vessel_cap": 1,
+   "forbidden": [],
+   "required": [],
+   "budget": null
+  }
+ }
+]

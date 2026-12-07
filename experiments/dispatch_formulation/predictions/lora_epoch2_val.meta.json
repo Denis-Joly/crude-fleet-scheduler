@@ -1,0 +1,22 @@
+{
+ "method": "lora",
+ "split": "val",
+ "prompt_version": 1,
+ "worked_example": "train-0023-a-cf/r0",
+ "decoding": "greedy",
+ "max_new_tokens": 384,
+ "batch_size": 8,
+ "model_id": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+ "revision": "2e1fd397ee46e1388853d2af2c993145b0f1098a",
+ "dtype": "torch.bfloat16",
+ "device": "mps",
+ "machine": "arm64",
+ "processor": "arm",
+ "torch": "2.15.0",
+ "transformers": "5.26.0",
+ "peft": "0.22.0",
+ "python": "3.13.7",
+ "adapter": "runs/full/epoch2",
+ "adapter_sha256": "a408bb932c70d6bd67e0e678cbd4173f187caedc40a63f3a16ee21f68a6e6153",
+ "elapsed_s_last_run": 129.2
+}

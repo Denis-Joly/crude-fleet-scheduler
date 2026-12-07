@@ -1,0 +1,9 @@
+{"step": 1, "epoch": 1, "loss": 0.05996, "grad_norm": 0.2832, "lr": 7.800000000000001e-05, "elapsed_s": 19.8, "tokens_per_s": 166.6}
+{"step": 5, "epoch": 2, "loss": 0.0558, "grad_norm": 0.1886, "lr": 0.000175, "elapsed_s": 98.5, "tokens_per_s": 170.5}
+{"step": 10, "epoch": 3, "loss": 0.04332, "grad_norm": 0.2345, "lr": 0.00015000000000000001, "elapsed_s": 201.0, "tokens_per_s": 167.9}
+{"step": 15, "epoch": 4, "loss": 0.02002, "grad_norm": 0.1253, "lr": 0.000125, "elapsed_s": 300.3, "tokens_per_s": 169.1}
+{"step": 20, "epoch": 5, "loss": 0.01795, "grad_norm": 0.1562, "lr": 0.0001, "elapsed_s": 395.6, "tokens_per_s": 170.6}
+{"step": 25, "epoch": 7, "loss": 0.00691, "grad_norm": 0.0893, "lr": 7.500000000000001e-05, "elapsed_s": 496.4, "tokens_per_s": 170.0}
+{"step": 30, "epoch": 8, "loss": 0.00499, "grad_norm": 0.0972, "lr": 5e-05, "elapsed_s": 591.5, "tokens_per_s": 171.2}
+{"step": 35, "epoch": 9, "loss": 0.00316, "grad_norm": 0.093, "lr": 2.5e-05, "elapsed_s": 690.9, "tokens_per_s": 170.9}
+{"step": 40, "epoch": 10, "loss": 0.00416, "grad_norm": 0.084, "lr": 0.0, "elapsed_s": 789.0, "tokens_per_s": 171.1}

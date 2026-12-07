@@ -41,6 +41,15 @@ dev = [
 # Optional performance backend — Gurobi benchmarks only. Not required to run
 # the project. Falls back to size-limited license without a license file.
 gurobi = ["gurobipy>=11.0"]
+# Dispatch-formulation experiment (experiments/dispatch_formulation/), Milestone 3+.
+# Not needed for the scheduler or for the CPU verifier/demo. The versions used
+# are recorded in experiments/dispatch_formulation/runs/full/train_meta.json.
+research = [
+    "torch>=2.4",
+    "transformers>=4.46",
+    "peft>=0.13",
+    "accelerate>=1.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -69,6 +78,7 @@ quote-style = "double"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+markers = ["slow: regenerates the full benchmark (~1 min); deselect with -m 'not slow'"]
 
 [tool.mypy]
 python_version = "3.11"

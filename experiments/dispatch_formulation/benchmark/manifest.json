@@ -1,0 +1,125 @@
+{
+ "combos": {
+  "test_heldout": [
+   "cover=exact|cap=2|forbid|require|budget",
+   "cover=exact|cap=none|forbid|budget",
+   "cover=exact|cap=1|require|budget",
+   "cover=optional|cap=1|forbid|require",
+   "cover=optional|cap=none|require|budget",
+   "cover=optional|cap=2|forbid|budget"
+  ],
+  "train": [
+   "cover=exact|cap=1",
+   "cover=exact|cap=1|budget",
+   "cover=exact|cap=1|require",
+   "cover=exact|cap=1|forbid",
+   "cover=exact|cap=1|forbid|budget",
+   "cover=exact|cap=1|forbid|require",
+   "cover=exact|cap=1|forbid|require|budget",
+   "cover=exact|cap=2",
+   "cover=exact|cap=2|budget",
+   "cover=exact|cap=2|require|budget",
+   "cover=exact|cap=2|forbid",
+   "cover=exact|cap=2|forbid|budget",
+   "cover=exact|cap=2|forbid|require",
+   "cover=exact|cap=none",
+   "cover=exact|cap=none|budget",
+   "cover=exact|cap=none|require",
+   "cover=exact|cap=none|require|budget",
+   "cover=exact|cap=none|forbid",
+   "cover=exact|cap=none|forbid|require",
+   "cover=exact|cap=none|forbid|require|budget",
+   "cover=optional|cap=1",
+   "cover=optional|cap=1|budget",
+   "cover=optional|cap=1|require",
+   "cover=optional|cap=1|forbid",
+   "cover=optional|cap=1|forbid|budget",
+   "cover=optional|cap=1|forbid|require|budget",
+   "cover=optional|cap=2",
+   "cover=optional|cap=2|budget",
+   "cover=optional|cap=2|require",
+   "cover=optional|cap=2|require|budget",
+   "cover=optional|cap=2|forbid",
+   "cover=optional|cap=2|forbid|require",
+   "cover=optional|cap=2|forbid|require|budget",
+   "cover=optional|cap=none",
+   "cover=optional|cap=none|budget",
+   "cover=optional|cap=none|require",
+   "cover=optional|cap=none|forbid",
+   "cover=optional|cap=none|forbid|budget",
+   "cover=optional|cap=none|forbid|require",
+   "cover=optional|cap=none|forbid|require|budget"
+  ],
+  "val_heldout": [
+   "cover=exact|cap=2|require",
+   "cover=optional|cap=1|require|budget"
+  ]
+ },
+ "files": {
+  "dev.jsonl": "4e655dfdc847adcdb008ab1626872624dd2c94def13f782a8a62862c92485d3b",
+  "test.jsonl": "e14c8281e766e20e5c248b02d58bcd501200958220a126c34e7ef350ccbbb4f2",
+  "train.jsonl": "d8726b8c725d309fa45116c02d6d0337c952c02ecc92b84a7b5e3b689e299858",
+  "val.jsonl": "610cb0459ee6cc1439e4b7dd88174dc525922b18e83252b01dc4a5ae4da438bc"
+ },
+ "generator_version": 1,
+ "master_seed": "dispatch-formulation-v1",
+ "slices": {
+  "dev_generated": {
+   "families": 16,
+   "items": 25,
+   "phrasing_pool": "train",
+   "renderings_per_scenario": 1,
+   "scenarios": 25,
+   "split": "dev"
+  },
+  "dev_hand": {
+   "families": 5,
+   "items": 7,
+   "phrasing_pool": "hand",
+   "renderings_per_scenario": 1,
+   "scenarios": 7,
+   "split": "dev"
+  },
+  "test_heldout_combo": {
+   "families": 81,
+   "items": 100,
+   "phrasing_pool": "train",
+   "renderings_per_scenario": 1,
+   "scenarios": 100,
+   "split": "test"
+  },
+  "test_seen_combo_new_phrasing": {
+   "families": 83,
+   "items": 100,
+   "phrasing_pool": "test",
+   "renderings_per_scenario": 1,
+   "scenarios": 100,
+   "split": "test"
+  },
+  "train": {
+   "families": 648,
+   "items": 1600,
+   "phrasing_pool": "train",
+   "renderings_per_scenario": 2,
+   "scenarios": 800,
+   "split": "train"
+  },
+  "val_heldout_combo": {
+   "families": 44,
+   "items": 50,
+   "phrasing_pool": "train",
+   "renderings_per_scenario": 1,
+   "scenarios": 50,
+   "split": "val"
+  },
+  "val_seen_combo_new_phrasing": {
+   "families": 38,
+   "items": 50,
+   "phrasing_pool": "val",
+   "renderings_per_scenario": 1,
+   "scenarios": 50,
+   "split": "val"
+  }
+ },
+ "template_sha256": "ac8c0e31e44fc4c007fcd5693cb0c5f14847f6b0814b0e97bfd4d9d27754de3f"
+}
