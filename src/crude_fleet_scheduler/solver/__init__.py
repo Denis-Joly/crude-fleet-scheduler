@@ -79,7 +79,7 @@ def resolve(name: SolverName | None = None) -> SolverConfig:
     chosen = name or os.environ.get("CFS_SOLVER") or DEFAULT
     if chosen not in _REGISTRY:
         raise ValueError(f"unknown solver {chosen!r}; expected one of {list(_ALL)}")
-    return _REGISTRY[chosen]  # type: ignore[index]
+    return _REGISTRY[chosen]
 
 
 def supports_sos2(name: SolverName | None = None) -> bool:

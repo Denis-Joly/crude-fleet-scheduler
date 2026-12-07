@@ -54,7 +54,7 @@ The codebase builds the model in three levels of increasing realism:
 | Ship & Bunker | VLSFO prices |
 | EIA petroleum exports | Trade-flow realism |
 
-Real chartering fixtures are confidential. Cargoes are synthesised from EIA trade-flow data following industry parcel conventions; the model handles real fixtures identically. See [`data_sources.md`](data_sources.md) (WIP) for the synthesis methodology.
+Real chartering fixtures are confidential. Cargoes are synthesised from EIA trade-flow data following industry parcel conventions; the model handles real fixtures identically. See [`data_sources.md`](data_sources.md) for the full audit of fetch URLs, schemas, license terms, and free alternatives to paid sources.
 
 ## Known limitations
 
