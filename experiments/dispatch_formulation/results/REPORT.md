@@ -132,12 +132,35 @@ take C" turned into a requirement instead of bans on the other vessels, and
 bans dropped as the number of rules grows. The v1 result therefore reflects
 the training templates more than it reflects reading dispatch language.
 
+## Training on the new constructions (v3)
+
+New training data (1,600 items) says the v2 constructions with v1 training
+templates and the v2 sentence bank, and adds fleets up to 8x10. A fresh
+held-out set (360 items) says the same constructions only in sentences no
+training item uses, with new scenarios and fleets up to 10x12. Both were
+frozen before training. The epoch count and the checkpoint were fixed in
+advance (README, "v3").
+
+On the held-out set the adapter trained on v1 + v3 data passes **69.4%**,
+against 46.9% for the v1 adapter (+22.5 pp, 95% CI +17.5 to +27.5; base
+18.3%). The gain is largest where v2 found the damage: briefs with
+distractors and permissions go from 23.3% to 68.3%, and extra requirement
+rows from 90 to 12. On v1 test it scores 99.5%, so nothing was lost there.
+
+Not fixed:
+- Two held-out ways of saying how often each cargo ships are still misread.
+  One of them is wrong in 39 of 53 briefs.
+- Bans are attached to the wrong pairs in grouped bans.
+- Fleets of 10x12, larger than any training scenario, stay at 45.0%.
+
+The model learned the constructions it was shown, not language in general.
+
 ## Verifier at scale
 
 The benchmark scenarios are small enough to enumerate (at most 512 plans).
 The scorer now also has an exact solver-based check: one MILP per constraint
 row and direction, with every witness re-checked against the plain predicate.
-It gives the same verdict as enumeration on all 1,364 frozen predictions. On
+It gives the same verdict as enumeration on all 1,564 frozen v1-split predictions. On
 synthetic fleets up to 80 vessels × 120 cargoes (9,600 binaries), each
 reference passes and six hand-injected faults are all caught, in at most 49 s
 per check (README, "Beyond enumeration"). The published results are
@@ -146,8 +169,8 @@ unchanged: every benchmark item is still scored by enumeration.
 ## Not done
 
 - No reinforcement-learning follow-up. The assignment marks it optional,
-  and it would need a newly reserved evaluation set, because test errors
-  have now been read.
+  and it would need a newly reserved evaluation set: v1 test, v2 and the v3
+  held-out errors have all now been read.
 - No second seed and no larger model.
 - No evaluation on briefs outside the template family.
 - The solver-based check compares formulations over the same decision

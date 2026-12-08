@@ -27,19 +27,24 @@ HERE = Path(__file__).resolve().parent
 CONSTANT = {"version": 1, "objective": {"sense": "min", "expression": "total_cost"},
             "rows": [{"selector": "each_cargo", "op": "==", "rhs": 1},
                      {"selector": "each_vessel", "op": "<=", "rhs": 1}]}  # fmt: skip
+# Evaluation sets outside the v1 benchmark: file and default token budget (> longest reference).
+EXTRA_SPLITS = {
+    "stress": ("benchmark_v2/stress.jsonl", 768),  # longest reference 575
+    "heldout_v3": ("benchmark_v3/heldout.jsonl", 1024),
+}  # longest reference 819
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--method", choices=["constant", "base", "lora"], required=True)
-    ap.add_argument("--split", choices=["dev", "train", "val", "test", "stress"], required=True,
-                    help="'stress' = the v2 stress-test set in benchmark_v2/")  # fmt: skip
+    ap.add_argument("--split", choices=["dev", "train", "val", "test", *EXTRA_SPLITS], required=True,
+                    help="'stress' = v2 stress set; 'heldout_v3' = v3 held-out set")  # fmt: skip
     ap.add_argument("--adapter", type=Path)
     ap.add_argument("--name", help="output name (default: method)")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--max-new-tokens", type=int,
-                    help="default 384 for v1 splits, 768 for stress (longest v2 reference: 575)")  # fmt: skip
+                    help="default 384 for v1 splits; see EXTRA_SPLITS for the others")  # fmt: skip
     ap.add_argument("--device", help="override auto-detected device (cuda > mps > cpu)")
     ap.add_argument("--out-dir", type=Path, default=HERE / "predictions")
     a = ap.parse_args()
@@ -47,10 +52,10 @@ def main() -> None:
         ap.error("--adapter is required for, and only for, --method lora")
 
     if a.max_new_tokens is None:
-        a.max_new_tokens = 768 if a.split == "stress" else 384
+        a.max_new_tokens = EXTRA_SPLITS[a.split][1] if a.split in EXTRA_SPLITS else 384
     items_all = load_items(HERE / "benchmark")
-    if a.split == "stress":
-        path = HERE / "benchmark_v2" / "stress.jsonl"
+    if a.split in EXTRA_SPLITS:
+        path = HERE / EXTRA_SPLITS[a.split][0]
         items = [json.loads(line) for line in path.read_text().splitlines()][: a.limit]
     else:
         items = [it for it in items_all if it["split"] == a.split][: a.limit]

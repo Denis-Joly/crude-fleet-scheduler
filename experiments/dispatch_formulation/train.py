@@ -1,6 +1,7 @@
 """LoRA fine-tuning and the 16-example overfit check.
 
     python experiments/dispatch_formulation/train.py --out runs/full                 # full run (resumable: add --resume)
+    python experiments/dispatch_formulation/train.py --out runs/v3 --data v1+v3 --epochs 2 --micro-batch 2 --grad-accum 8
     python experiments/dispatch_formulation/train.py --overfit-check --out runs/overfit16
 
 Run long jobs inside tmux; see README.
@@ -9,6 +10,7 @@ Run long jobs inside tmux; see README.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -83,6 +85,8 @@ def main() -> None:
     ap.add_argument("--max-steps", type=int)
     ap.add_argument("--max-new-tokens", type=int, default=384)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--data", choices=["v1", "v1+v3"], default="v1",
+                    help="v1 training split, optionally plus benchmark_v3/train.jsonl")  # fmt: skip
     ap.add_argument(
         "--device", default="cpu", help="training device; MPS backward is unreliable here"
     )
@@ -96,11 +100,21 @@ def main() -> None:
     train = [it for it in items if it["split"] == "train"]
     example = pick_example(train)
     tok = llm.load_tokenizer()
+    sources = {"v1": HERE / "benchmark" / "train.jsonl"}
+    if a.data == "v1+v3":
+        sources["v3"] = HERE / "benchmark_v3" / "train.jsonl"
+        train += [json.loads(line) for line in sources["v3"].read_text().splitlines()]
     # The worked example stays in training data; it is a training item by construction.
     data = llm.encode_examples(tok, train, example)
     llm.train_lora(data, out, epochs=a.epochs, lr=a.lr, rank=a.rank, alpha=a.alpha,
                    micro_batch=a.micro_batch, grad_accum=a.grad_accum, seed=a.seed,
                    max_steps=a.max_steps, resume=a.resume)  # fmt: skip
+    meta_path = out / "train_meta.json"
+    meta = json.loads(meta_path.read_text())
+    meta["data"] = {k: {"file": str(p.relative_to(HERE)),
+                        "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+                    for k, p in sources.items()}  # fmt: skip
+    meta_path.write_text(json.dumps(meta, indent=1) + "\n")
     if torch.backends.mps.is_available():
         torch.mps.empty_cache()
 

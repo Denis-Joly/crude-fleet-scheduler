@@ -90,11 +90,11 @@ def _budget(s: Scenario, rng: random.Random) -> int:
 
 # --- facts --------------------------------------------------------------------
 def sample_v2(rng: random.Random, sid: str, sizes: tuple[tuple[int, int], ...], target: str,
-              avoid: set[str]) -> Scenario:  # fmt: skip
+              avoid: set[str], combos: list[Combo] = ALL_COMBOS) -> Scenario:  # fmt: skip
     """Facts with more bans than v1 (to exercise grouping), biased toward ``target``."""
     best: Scenario | None = None
     for _ in range(80):
-        combo: Combo = rng.choice(ALL_COMBOS)
+        combo: Combo = rng.choice(combos)
         nv, nc = rng.choice(sizes)
         if combo.cap == 2 and nc == 1:
             nc = 2
@@ -121,7 +121,7 @@ def sample_v2(rng: random.Random, sid: str, sizes: tuple[tuple[int, int], ...], 
         )  # fmt: skip
         if combo.budget:
             s = dataclasses.replace(s, budget=_budget(s, rng))
-        if len(s.pairs) <= 9 and equivalence_key(s) in avoid:
+        if scenario_key(s) in avoid or combo_of(s) not in combos:  # realised combination
             continue
         best = s
         if label_v2(s)["effect"] == target:
@@ -159,12 +159,18 @@ def _sha16(s: Scenario) -> str:
     return hashlib.sha256(json.dumps(s.to_json(), sort_keys=True).encode()).hexdigest()[:16]
 
 
-def make_item(s: Scenario, slice_: str, brief: str, phrasing: str, seed: str) -> dict[str, Any]:
+def scenario_key(s: Scenario) -> str:
+    """Equivalence key up to renaming where enumeration is cheap, else the exact facts."""
+    return equivalence_key(s) if len(s.pairs) <= 9 else "facts:" + _sha16(s)
+
+
+def make_item(s: Scenario, slice_: str, brief: str, phrasing: str, seed: str,
+              split: str = SPLIT) -> dict[str, Any]:  # fmt: skip
     r = dataclasses.replace(s, brief=brief)
-    key = equivalence_key(s) if len(s.pairs) <= 9 else "facts:" + _sha16(s)
+    key = scenario_key(s)
     return {
         "item_id": f"{s.scenario_id}/r0", "scenario_id": s.scenario_id,
-        "family_id": s.family_id or s.scenario_id, "split": SPLIT, "slice": slice_,
+        "family_id": s.family_id or s.scenario_id, "split": split, "slice": slice_,
         "combo": combo_of(s).name, "phrasing_pool": phrasing,
         "size": f"{len(s.vessels)}x{len(s.cargoes)}",
         "input": r.model_input(), "reference": reference_formulation(s),
@@ -193,8 +199,7 @@ def generate(v1_dir: Path) -> list[dict[str, Any]]:
                 sizes = (SCALE_SIZES[k % len(SCALE_SIZES)],)
             target = EFFECT_CYCLE[k % len(EFFECT_CYCLE)]
             s = sample_v2(rng, sid, sizes, target, avoid)
-            if len(s.pairs) <= 9:
-                avoid.add(equivalence_key(s))
+            avoid.add(scenario_key(s))
             seed = f"{MASTER_SEED}:{sid}"
             brief, phrasing = brief_for(s, slice_, seed)
             items.append(make_item(s, slice_, brief, phrasing, seed))

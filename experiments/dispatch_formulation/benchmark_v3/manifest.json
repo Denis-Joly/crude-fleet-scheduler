@@ -1,0 +1,20 @@
+{
+ "generator_version": 1,
+ "master_seed": "dispatch-formulation-v3",
+ "items": {
+  "train_v3": 1600,
+  "heldout_v3": 360
+ },
+ "sha256": {
+  "train_v3": "b01feea786e8edbaeae95e9b104e147ba360464df7260e28d1207b623070316b",
+  "heldout_v3": "0754771bbdcf457e80f5df6ebf9878b6330635fe213abf76618e4d55140226b2"
+ },
+ "slices": {
+  "t_wording": 600,
+  "t_distractor": 600,
+  "t_scale": 400,
+  "h_wording": 120,
+  "h_distractor": 120,
+  "h_scale": 120
+ }
+}

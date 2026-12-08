@@ -46,15 +46,16 @@ def test_paired_bootstrap_zero_for_identical_methods() -> None:
 
 
 PREDICTIONS = Path(__file__).resolve().parent.parent / "predictions"
-STRESS = PREDICTIONS.parent / "benchmark_v2" / "stress.jsonl"
+EXTRA = [PREDICTIONS.parent / "benchmark_v2" / "stress.jsonl",
+         PREDICTIONS.parent / "benchmark_v3" / "heldout.jsonl"]  # fmt: skip
 BY_ID = {i["item_id"]: i for i in ITEMS} | {
-    i["item_id"]: i for i in map(json.loads, STRESS.read_text().splitlines())
+    i["item_id"]: i for p in EXTRA for i in map(json.loads, p.read_text().splitlines())
 }
 
 
 def test_frozen_predictions_rescore_to_their_stored_verdicts() -> None:
     """The published tables come from stored verdicts; re-scoring the raw text must agree."""
-    files = [p for pat in ("*_test.jsonl", "*_dev.jsonl", "*_stress.jsonl")
+    files = [p for pat in ("*_test.jsonl", "*_dev.jsonl", "*_stress.jsonl", "*_heldout_v3.jsonl")
              for p in sorted(PREDICTIONS.glob(pat))]  # fmt: skip
     assert files, "no frozen predictions found"
     for path in files:

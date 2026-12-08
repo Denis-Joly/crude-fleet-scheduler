@@ -39,6 +39,10 @@ generalisation *within* that family, not to free-form dispatcher text.
 base 21.9%): it turns permissions ("Nothing prevents Hazel from carrying
 Reef") and "Only Birch may take East" into requirements, and drops bans as
 fleets grow. See [Benchmark v2](#benchmark-v2-stress-test-benchmark_v2).
+**Training on those constructions fixes most of it:** on a fresh held-out
+set worded in phrasings never trained on, the adapter goes from 46.9% to
+69.4% (+22.5 pp, 95% CI +17.5 to +27.5) and stays at 99.5% on v1 test. See
+[v3](#v3-training-on-the-new-constructions-benchmark_v3).
 
 ### 3. When can the solver say "optimal" about the wrong problem?
 
@@ -122,7 +126,7 @@ that asks HiGHS questions instead of listing plans:
   cannot silently flip a verdict. If HiGHS does not settle a query in time, the
   verdict is recorded as `milp_undecided` and never counts as a pass.
 
-On all 1,364 frozen predictions it gives the same verdict as enumeration
+On all 1,564 frozen v1-split predictions it gives the same verdict as enumeration
 (`tests/test_scalable_verifier.py`). On synthetic fleets far past
 enumeration (`bench_verifier.py`, six hand-injected faults modelled on the
 LoRA model's real errors), each reference passes and every fault is caught
@@ -344,7 +348,66 @@ These are failures to *ignore* or to *negate* language, not failures to
 produce the format: LoRA output is valid JSON on 95.7% of v2. The obvious
 next step is training data containing permissions, exclusive framing and
 distractors, evaluated on a newly reserved set, because these errors have
-now been read.
+now been read. That is what v3 does.
+
+## v3: training on the new constructions (`benchmark_v3/`)
+
+Built by `build_benchmark_v3.py` (`--check` regenerates and compares
+hashes); details in [benchmark_v3/REPORT.md](benchmark_v3/REPORT.md). Two
+files, generated together and frozen before training started:
+
+| file | items | wording | sizes |
+|---|---:|---|---|
+| `train.jsonl` (added to v1 train) | 1,600 | v1 training templates and the v2 bank (`briefs_v2.V2`), with and without distractors | v1 sizes; 4x4 to 8x10 |
+| `heldout.jsonl` (**evaluation only**) | 360 | only `briefs_v3.HELDOUT`: the same constructions in sentences that appear nowhere in v1, v2 or training | v1 sizes; 6x8, 8x10, 10x12 |
+
+No scenario in either file is equivalent to one in v1, v2 or the other file
+(enumeration key for small scenarios, exact facts for large ones). Training
+additions use only v1 *training* rule combinations, so the v1 held-out
+combinations stay unseen and v1 test remains a fair regression check. Every
+held-out brief is checked to state exactly its scenario's facts, and every
+held-out reference passes the verifier.
+
+The new adapter (`runs/v3/epoch2`) uses the v1 recipe on v1 + v3 training data
+(3,200 examples), with micro-batch 2 × accumulation 8 (same effective batch 16)
+because sequences are now up to 2,145 tokens. The number of epochs (2) and the
+checkpoint (the last) were fixed before training. Nothing was selected on held-out
+data. Training took 7.1 h on CPU with a 41 GB peak.
+
+| semantic pass ([RESULTS_v3.md](results/RESULTS_v3.md)) | constant | base, 1-shot | LoRA, v1 data | **LoRA, v1+v3 data** | v1+v3 − v1, 95% CI |
+|---|---:|---:|---:|---:|---|
+| **held-out, all (360)** | 10.8% | 18.3% | 46.9% | **69.4%** | **+22.5 pp** (+17.5, +27.5) |
+| held-out wording (120) | 6.7% | 25.0% | 70.0% | 82.5% | +12.5 pp (+5.8, +19.2) |
+| + distractors and permissions (120) | 5.8% | 23.3% | 23.3% | 68.3% | +45.0 pp (+34.2, +55.8) |
+| larger fleets 6x8 to 10x12 (120) | 20.0% | 6.7% | 47.5% | 57.5% | +10.0 pp (+3.3, +16.7) |
+| v1 test (200), regression check | 5.0% | 32.5% | 99.0% | 99.5% | +0.5 pp (−1.0, +2.4) |
+| v2 stress (420), *not clean: shares the v2 bank with training* | 11.0% | 21.9% | 67.9% | 88.3% | +20.5 pp (+15.7, +25.2) |
+
+By construction (held-out briefs containing it; LoRA v1 → v1+v3 data):
+permission 20.2% → 67.5% (114 briefs), "only X" 39.1% → 60.9% (69), grouped
+ban 36.1% → 45.8% (72), pronoun 30.4% → 47.8% (23), restated rule 20.5% →
+69.9% (73), none of these 73.0% → 81.6% (141). By size: 6x8 47.5% → 65.0%,
+8x10 50.0% → 62.5%, **10x12 45.0% → 45.0%** (40 each; 10x12 is larger than
+any training scenario).
+
+**What is fixed and what is not** (rows compared with the reference):
+
+- Permissions no longer become requirements: extra `pair == 1` rows fall
+  from 90 to 12.
+- Two held-out ways of stating the cover rule are still misread. With "No
+  cargo stays ashore, and no cargo is shared between tankers", the cover rule
+  is wrong in 39 of 53 briefs. With "Cargoes can be left out of the programme,
+  but a cargo that sails uses one tanker", it is wrong in 20 of 69. The other
+  four cover sentences are wrong in at most 8 of 66 briefs each.
+- Bans land on the wrong pairs (82 missing and 81 extra `pair == 0` rows
+  across 110 failures). This mostly happens in grouped bans, and at 10x12.
+- Fleets larger than any training scenario do not improve.
+
+So the training data taught the *constructions* (a permission is not a rule, a
+restatement adds nothing), not just the v2 sentences. It did not teach every
+new way of saying "exactly once", nor reliable ban bookkeeping beyond the
+trained sizes. This held-out set has now been read too. A further round would
+need another reserved set.
 
 ## Commands (run from the repo root)
 
@@ -365,6 +428,7 @@ python3.13 -m venv .venv
 .venv/bin/python experiments/dispatch_formulation/build_benchmark.py --check     # regenerate benchmark (~30 s), compare frozen hashes
 .venv/bin/python experiments/dispatch_formulation/bench_verifier.py             # solver-based verifier up to 40x60 (~10 s)
 .venv/bin/python experiments/dispatch_formulation/build_benchmark_v2.py --check  # regenerate v2 stress set (~10 s), compare hash
+.venv/bin/python experiments/dispatch_formulation/build_benchmark_v3.py --check  # regenerate v3 train + held-out (~30 s), compare hashes
 .venv/bin/python -m pytest experiments/dispatch_formulation tests                 # experiment + original scheduler tests
 ```
 
@@ -385,6 +449,12 @@ regenerates `fixtures/`.
 .venv/bin/python experiments/dispatch_formulation/predict.py --method base --split stress
 .venv/bin/python experiments/dispatch_formulation/predict.py --method lora --split stress \
   --adapter experiments/dispatch_formulation/runs/full/epoch3
+.venv/bin/python experiments/dispatch_formulation/predict.py --method lora --split heldout_v3 \
+  --adapter experiments/dispatch_formulation/runs/full/epoch3      # v3 held-out; also constant, base
+for s in heldout_v3 test stress; do                                  # v3 adapter
+  .venv/bin/python experiments/dispatch_formulation/predict.py --method lora --name lora_v3 \
+    --adapter experiments/dispatch_formulation/runs/v3/epoch2 --split $s
+done
 ```
 
 **Training** (CPU fp32, ~4.7 h on an M2 Max; long runs go in tmux; add
@@ -394,6 +464,14 @@ regenerates `fixtures/`.
 .venv/bin/python experiments/dispatch_formulation/train.py --overfit-check --out runs/overfit16
 tmux new -s lora_full
 caffeinate -i .venv/bin/python experiments/dispatch_formulation/train.py --out runs/full --device cpu 2>&1 | tee logs/lora_full_$(date +%Y%m%d_%H%M%S).log
+```
+
+v3 adapter (v1 + v3 training data, ~7.1 h):
+
+```bash
+tmux new -s train_v3
+caffeinate -i .venv/bin/python experiments/dispatch_formulation/train.py --out runs/v3 --data v1+v3 \
+  --epochs 2 --micro-batch 2 --grad-accum 8 2>&1 | tee logs/train_v3_$(date +%Y%m%d_%H%M%S).log
 ```
 
 **Checkpoint selection and test** (validation picks the epoch; test runs once):
