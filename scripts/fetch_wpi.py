@@ -29,8 +29,7 @@ RAW_DIR = REPO_ROOT / "data" / "raw" / "wpi"
 PROCESSED_DIR = REPO_ROOT / "data" / "processed"
 
 WPI_ZIP_URL = (
-    "https://msi.nga.mil/api/publications/download"
-    "?key=16694622/SFH00000/WPI_Shapefile.zip"
+    "https://msi.nga.mil/api/publications/download?key=16694622/SFH00000/WPI_Shapefile.zip"
 )
 WPI_LICENSE = "US Government work, public domain (17 USC §105)"
 FRESHNESS_DAYS = 90

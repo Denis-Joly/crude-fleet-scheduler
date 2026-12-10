@@ -79,9 +79,4 @@ def eligible_pairs(
     grades: Mapping[str, CrudeGrade] | None = None,
 ) -> list[tuple[Vessel, Cargo]]:
     """Enumerate every (vessel, cargo) pair satisfying :func:`is_eligible`."""
-    return [
-        (v, c)
-        for v in vessels
-        for c in cargoes
-        if is_eligible(v, c, ports, grades)
-    ]
+    return [(v, c) for v in vessels for c in cargoes if is_eligible(v, c, ports, grades)]

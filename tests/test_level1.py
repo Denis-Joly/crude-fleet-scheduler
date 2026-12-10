@@ -97,8 +97,12 @@ def test_two_by_two_picks_cheaper_pairing(vessel_factory, cargo_factory) -> None
 
     assert result.status == "optimal"
     assert result.total_cost_usd == pytest.approx(300.0)
-    assert result.assignment_for("C1") == Assignment(vessel_imo=9000001, cargo_id="C1", cost_usd=100)
-    assert result.assignment_for("C2") == Assignment(vessel_imo=9000002, cargo_id="C2", cost_usd=200)
+    assert result.assignment_for("C1") == Assignment(
+        vessel_imo=9000001, cargo_id="C1", cost_usd=100
+    )
+    assert result.assignment_for("C2") == Assignment(
+        vessel_imo=9000002, cargo_id="C2", cost_usd=200
+    )
 
 
 def test_two_by_two_picks_cheaper_swapped(vessel_factory, cargo_factory) -> None:
@@ -117,16 +121,18 @@ def test_two_by_two_picks_cheaper_swapped(vessel_factory, cargo_factory) -> None
     result = solve_level1([v1, v2], [c1, c2], ports, cost_fn)
 
     assert result.total_cost_usd == pytest.approx(600.0)
-    assert result.assignment_for("C1") == Assignment(vessel_imo=9000002, cargo_id="C1", cost_usd=400)
-    assert result.assignment_for("C2") == Assignment(vessel_imo=9000001, cargo_id="C2", cost_usd=200)
+    assert result.assignment_for("C1") == Assignment(
+        vessel_imo=9000002, cargo_id="C1", cost_usd=400
+    )
+    assert result.assignment_for("C2") == Assignment(
+        vessel_imo=9000001, cargo_id="C2", cost_usd=200
+    )
 
 
 # --------------------------------------------------------- eligibility forces
 
 
-def test_eligibility_forces_more_expensive_assignment(
-    vessel_factory, cargo_factory
-) -> None:
+def test_eligibility_forces_more_expensive_assignment(vessel_factory, cargo_factory) -> None:
     """
     Suezmax is cheaper than VLCC, but the heavy 2M-bbl Maya cargo only
     fits in the VLCC. The MILP must therefore use the VLCC for the heavy
@@ -134,11 +140,15 @@ def test_eligibility_forces_more_expensive_assignment(
     the cheapest possible pairing if we ignored eligibility.
     """
     suez = vessel_factory(
-        imo=9000001, dwt_tonnes=160_000, max_draft_m=17.0,
+        imo=9000001,
+        dwt_tonnes=160_000,
+        max_draft_m=17.0,
         vessel_class=VesselClass.SUEZMAX,
     )
     vlcc = vessel_factory(
-        imo=9000002, dwt_tonnes=300_000, max_draft_m=22.0,
+        imo=9000002,
+        dwt_tonnes=300_000,
+        max_draft_m=22.0,
         vessel_class=VesselClass.VLCC,
     )
     light = cargo_factory(cargo_id="LIGHT", parcel_size_bbl=1_000_000, grade="WTI Midland")
@@ -146,10 +156,14 @@ def test_eligibility_forces_more_expensive_assignment(
     ports = _two_ports()
 
     # Suez cheaper for both, but ineligible for HEAVY
-    cost_fn = _cost_table({
-        (9000001, "LIGHT"): 100, (9000001, "HEAVY"): 200,   # HEAVY filtered by eligibility
-        (9000002, "LIGHT"): 800, (9000002, "HEAVY"): 900,
-    })
+    cost_fn = _cost_table(
+        {
+            (9000001, "LIGHT"): 100,
+            (9000001, "HEAVY"): 200,  # HEAVY filtered by eligibility
+            (9000002, "LIGHT"): 800,
+            (9000002, "HEAVY"): 900,
+        }
+    )
 
     result = solve_level1([suez, vlcc], [light, heavy], ports, cost_fn)
 
@@ -158,8 +172,8 @@ def test_eligibility_forces_more_expensive_assignment(
     assert result.total_cost_usd == pytest.approx(1000.0)
     light_a = result.assignment_for("LIGHT")
     heavy_a = result.assignment_for("HEAVY")
-    assert light_a is not None and light_a.vessel_imo == 9000001   # Suezmax
-    assert heavy_a is not None and heavy_a.vessel_imo == 9000002   # VLCC
+    assert light_a is not None and light_a.vessel_imo == 9000001  # Suezmax
+    assert heavy_a is not None and heavy_a.vessel_imo == 9000002  # VLCC
 
 
 # ---------------------------------------------------------- infeasibility
@@ -168,7 +182,9 @@ def test_eligibility_forces_more_expensive_assignment(
 def test_infeasible_when_no_eligible_vessel(vessel_factory, cargo_factory) -> None:
     """A heavy cargo with only a Suezmax in the fleet → infeasible."""
     suez = vessel_factory(
-        imo=9000001, dwt_tonnes=160_000, max_draft_m=17.0,
+        imo=9000001,
+        dwt_tonnes=160_000,
+        max_draft_m=17.0,
         vessel_class=VesselClass.SUEZMAX,
     )
     heavy = cargo_factory(parcel_size_bbl=2_000_000, grade="Maya")
@@ -182,9 +198,7 @@ def test_infeasible_when_no_eligible_vessel(vessel_factory, cargo_factory) -> No
     assert result.total_cost_usd == 0.0
 
 
-def test_infeasible_when_more_cargoes_than_vessels(
-    vessel_factory, cargo_factory
-) -> None:
+def test_infeasible_when_more_cargoes_than_vessels(vessel_factory, cargo_factory) -> None:
     v = vessel_factory(imo=9000001)
     c1 = cargo_factory(cargo_id="C1")
     c2 = cargo_factory(cargo_id="C2")

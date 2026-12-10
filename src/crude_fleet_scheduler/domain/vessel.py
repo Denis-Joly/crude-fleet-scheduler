@@ -33,8 +33,8 @@ class VesselClass(StrEnum):
     draft vs port) use the per-vessel fields.
     """
 
-    VLCC = "VLCC"          # Very Large Crude Carrier — ~200-320k DWT, ~2M bbl parcel
-    SUEZMAX = "Suezmax"    # ~120-200k DWT, ~1M bbl parcel, max for Suez Canal laden
+    VLCC = "VLCC"  # Very Large Crude Carrier — ~200-320k DWT, ~2M bbl parcel
+    SUEZMAX = "Suezmax"  # ~120-200k DWT, ~1M bbl parcel, max for Suez Canal laden
 
 
 class Vessel(BaseModel):

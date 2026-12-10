@@ -63,10 +63,7 @@ def great_circle_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float
     rlat1, rlat2 = math.radians(lat1), math.radians(lat2)
     dlat = math.radians(lat2 - lat1)
     dlon = math.radians(lon2 - lon1)
-    a = (
-        math.sin(dlat / 2) ** 2
-        + math.cos(rlat1) * math.cos(rlat2) * math.sin(dlon / 2) ** 2
-    )
+    a = math.sin(dlat / 2) ** 2 + math.cos(rlat1) * math.cos(rlat2) * math.sin(dlon / 2) ** 2
     return 2 * _EARTH_NM * math.asin(math.sqrt(a))
 
 
@@ -169,8 +166,10 @@ def make_searoute_cost(
         load = ports[cargo.load_port]
         disch = ports[cargo.discharge_port]
         nm = searoute_nm(
-            load.latitude, load.longitude,
-            disch.latitude, disch.longitude,
+            load.latitude,
+            load.longitude,
+            disch.latitude,
+            disch.longitude,
             restrictions=restrictions,
         )
         sea_days = nm / (speed_knots * 24)

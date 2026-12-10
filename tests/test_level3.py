@@ -36,12 +36,22 @@ HORIZON_START = datetime(2026, 5, 1, tzinfo=UTC)
 def _ports() -> dict[str, Port]:
     return {
         "USHOU": Port(
-            locode="USHOU", name="Houston", country="US",
-            latitude=29.76, longitude=-95.37, max_draft_m=23.5, region=Region.USG,
+            locode="USHOU",
+            name="Houston",
+            country="US",
+            latitude=29.76,
+            longitude=-95.37,
+            max_draft_m=23.5,
+            region=Region.USG,
         ),
         "NLRTM": Port(
-            locode="NLRTM", name="Rotterdam", country="NL",
-            latitude=51.95, longitude=4.14, max_draft_m=24.0, region=Region.NWE,
+            locode="NLRTM",
+            name="Rotterdam",
+            country="NL",
+            latitude=51.95,
+            longitude=4.14,
+            max_draft_m=24.0,
+            region=Region.NWE,
         ),
     }
 
@@ -70,20 +80,26 @@ def _cargo(
 
 
 def test_level3_single_voyage_solves_and_picks_speed_in_envelope(
-    vessel_factory, cargo_factory,
+    vessel_factory,
+    cargo_factory,
 ) -> None:
     """One vessel, one cargo. Check the solution exists and speed is
     physically valid.
     """
     v = vessel_factory(
         imo=9000001,
-        min_speed_knots=10.0, design_speed_knots=14.5, max_speed_knots=16.0,
+        min_speed_knots=10.0,
+        design_speed_knots=14.5,
+        max_speed_knots=16.0,
     )
     c = _cargo(cargo_factory, "C-1", 2, 5)
 
     result = solve_level3(
-        [v], [c], _ports(),
-        horizon_start=HORIZON_START, horizon_days=45.0,
+        [v],
+        [c],
+        _ports(),
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
         bunker_price_usd_per_mt=600.0,
     )
     assert result.status == "optimal"
@@ -101,8 +117,11 @@ def test_level3_cost_decomposition_consistent(vessel_factory, cargo_factory) -> 
     c = _cargo(cargo_factory, "C-1", 0, 5)
 
     result = solve_level3(
-        [v], [c], _ports(),
-        horizon_start=HORIZON_START, horizon_days=45.0,
+        [v],
+        [c],
+        _ports(),
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
     )
     voyages = [v for s in result.schedules for v in s.voyages]
     sum_hire = sum(v.daily_hire_cost_usd for v in voyages)
@@ -118,7 +137,8 @@ def test_level3_cost_decomposition_consistent(vessel_factory, cargo_factory) -> 
 
 
 def test_level3_voyage_time_consistent_with_realised_speed(
-    vessel_factory, cargo_factory,
+    vessel_factory,
+    cargo_factory,
 ) -> None:
     """voyage_days = sea_days + port_days, with sea_days = D / (s · 24)
     using the realised speed.
@@ -131,8 +151,11 @@ def test_level3_voyage_time_consistent_with_realised_speed(
     c = _cargo(cargo_factory, "C-1", 0, 5)
 
     result = solve_level3(
-        [v], [c], _ports(),
-        horizon_start=HORIZON_START, horizon_days=45.0,
+        [v],
+        [c],
+        _ports(),
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
         port_days=3.0,
     )
     voy = result.schedules[0].voyages[0]
@@ -147,7 +170,8 @@ def test_level3_voyage_time_consistent_with_realised_speed(
 
 
 def test_level3_high_bunker_picks_slower_speed_than_low_bunker(
-    vessel_factory, cargo_factory,
+    vessel_factory,
+    cargo_factory,
 ) -> None:
     """Solver behaviour test — the headline result.
 
@@ -162,19 +186,30 @@ def test_level3_high_bunker_picks_slower_speed_than_low_bunker(
     v = vessel_factory(
         imo=9000001,
         daily_hire_usd=50_000,
-        min_speed_knots=9.0, design_speed_knots=14.5, max_speed_knots=16.0,
-        fuel_alpha=0.025, fuel_beta=8.0,
+        min_speed_knots=9.0,
+        design_speed_knots=14.5,
+        max_speed_knots=16.0,
+        fuel_alpha=0.025,
+        fuel_beta=8.0,
     )
     c = _cargo(cargo_factory, "C-1", laycan_open_day=0, laycan_close_day=2)
     ports = _ports()
 
     cheap = solve_level3(
-        [v], [c], ports, horizon_start=HORIZON_START, horizon_days=45.0,
+        [v],
+        [c],
+        ports,
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
         bunker_price_usd_per_mt=200.0,  # cheap fuel
-        n_speed_breakpoints=9,           # tighter resolution for the assertion
+        n_speed_breakpoints=9,  # tighter resolution for the assertion
     )
     expensive = solve_level3(
-        [v], [c], ports, horizon_start=HORIZON_START, horizon_days=45.0,
+        [v],
+        [c],
+        ports,
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
         bunker_price_usd_per_mt=2_000.0,  # very expensive fuel
         n_speed_breakpoints=9,
     )
@@ -187,20 +222,26 @@ def test_level3_high_bunker_picks_slower_speed_than_low_bunker(
 
 
 def test_level3_extreme_bunker_drives_to_min_speed(
-    vessel_factory, cargo_factory,
+    vessel_factory,
+    cargo_factory,
 ) -> None:
     """At absurdly high bunker price with no time pressure, the optimum
     converges on s_min — slow as physically allowed.
     """
     v = vessel_factory(
         imo=9000001,
-        min_speed_knots=10.0, design_speed_knots=14.5, max_speed_knots=16.0,
+        min_speed_knots=10.0,
+        design_speed_knots=14.5,
+        max_speed_knots=16.0,
     )
     c = _cargo(cargo_factory, "C-1", 0, 30)  # very wide laycan, no time pressure
 
     result = solve_level3(
-        [v], [c], _ports(),
-        horizon_start=HORIZON_START, horizon_days=70.0,
+        [v],
+        [c],
+        _ports(),
+        horizon_start=HORIZON_START,
+        horizon_days=70.0,
         bunker_price_usd_per_mt=5_000.0,
     )
     speed = result.schedules[0].voyages[0].sailing_speed_knots
@@ -210,7 +251,8 @@ def test_level3_extreme_bunker_drives_to_min_speed(
 
 
 def test_level3_zero_bunker_drives_to_max_speed(
-    vessel_factory, cargo_factory,
+    vessel_factory,
+    cargo_factory,
 ) -> None:
     """With free bunker and a paid daily hire, sailing as fast as
     possible minimises hire-on-voyage cost.
@@ -218,13 +260,18 @@ def test_level3_zero_bunker_drives_to_max_speed(
     v = vessel_factory(
         imo=9000001,
         daily_hire_usd=50_000,
-        min_speed_knots=10.0, design_speed_knots=14.5, max_speed_knots=16.0,
+        min_speed_knots=10.0,
+        design_speed_knots=14.5,
+        max_speed_knots=16.0,
     )
     c = _cargo(cargo_factory, "C-1", 0, 5)
 
     result = solve_level3(
-        [v], [c], _ports(),
-        horizon_start=HORIZON_START, horizon_days=45.0,
+        [v],
+        [c],
+        _ports(),
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
         bunker_price_usd_per_mt=0.01,  # essentially free
     )
     speed = result.schedules[0].voyages[0].sailing_speed_knots
@@ -237,7 +284,8 @@ def test_level3_zero_bunker_drives_to_max_speed(
 
 
 def test_level3_total_cost_lower_than_level2_when_bunker_optimisation_helps(
-    vessel_factory, cargo_factory,
+    vessel_factory,
+    cargo_factory,
 ) -> None:
     """Level 2 fixes speed at 14.5 kn. With high bunker price, slowing
     down would cut total cost. Level 3 must therefore find a strictly
@@ -252,21 +300,33 @@ def test_level3_total_cost_lower_than_level2_when_bunker_optimisation_helps(
     v = vessel_factory(
         imo=9000001,
         daily_hire_usd=50_000,
-        min_speed_knots=9.0, design_speed_knots=14.5, max_speed_knots=16.0,
-        fuel_alpha=0.025, fuel_beta=8.0,
+        min_speed_knots=9.0,
+        design_speed_knots=14.5,
+        max_speed_knots=16.0,
+        fuel_alpha=0.025,
+        fuel_beta=8.0,
     )
     c = _cargo(cargo_factory, "C-1", 0, 30)  # generous laycan
     ports = _ports()
 
     # Level 2 with hire-only cost (we'll add bunker manually for fairness)
     l2 = solve_level2(
-        [v], [c], ports, make_searoute_cost(ports),
-        horizon_start=HORIZON_START, horizon_days=70.0,
+        [v],
+        [c],
+        ports,
+        make_searoute_cost(ports),
+        horizon_start=HORIZON_START,
+        horizon_days=70.0,
     )
     # Level 3 at the same bunker price
     l3 = solve_level3(
-        [v], [c], ports, horizon_start=HORIZON_START, horizon_days=70.0,
-        bunker_price_usd_per_mt=1_000.0, n_speed_breakpoints=9,
+        [v],
+        [c],
+        ports,
+        horizon_start=HORIZON_START,
+        horizon_days=70.0,
+        bunker_price_usd_per_mt=1_000.0,
+        n_speed_breakpoints=9,
     )
 
     assert l2.status == "optimal"
@@ -304,37 +364,47 @@ def test_level3_multi_cargo_schedule_chronological(vessel_factory, cargo_factory
     b = _cargo(cargo_factory, "B", 30, 32)
 
     result = solve_level3(
-        [v], [a, b], _ports(),
-        horizon_start=HORIZON_START, horizon_days=70.0,
+        [v],
+        [a, b],
+        _ports(),
+        horizon_start=HORIZON_START,
+        horizon_days=70.0,
     )
     assert result.status == "optimal"
     sched = result.schedules[0]
     assert len(sched.voyages) == 2
     assert sched.voyages[0].load_start_day < sched.voyages[1].load_start_day
-    assert (
-        sched.voyages[1].load_start_day
-        >= sched.voyages[0].discharge_complete_day
-    )
+    assert sched.voyages[1].load_start_day >= sched.voyages[0].discharge_complete_day
 
 
 # ------------------------------------------------------- infeasibility
 
 
 def test_level3_infeasible_when_no_eligible_vessel(
-    vessel_factory, cargo_factory,
+    vessel_factory,
+    cargo_factory,
 ) -> None:
     suez = vessel_factory(
-        imo=9000001, dwt_tonnes=160_000, max_draft_m=17.0,
+        imo=9000001,
+        dwt_tonnes=160_000,
+        max_draft_m=17.0,
         vessel_class=VesselClass.SUEZMAX,
     )
     heavy = cargo_factory(
-        cargo_id="HEAVY", parcel_size_bbl=2_000_000, grade="Maya",
-        load_port="USHOU", discharge_port="NLRTM",
-        laycan_start=HORIZON_START, laycan_end=HORIZON_START + timedelta(days=2),
+        cargo_id="HEAVY",
+        parcel_size_bbl=2_000_000,
+        grade="Maya",
+        load_port="USHOU",
+        discharge_port="NLRTM",
+        laycan_start=HORIZON_START,
+        laycan_end=HORIZON_START + timedelta(days=2),
     )
     result = solve_level3(
-        [suez], [heavy], _ports(),
-        horizon_start=HORIZON_START, horizon_days=45.0,
+        [suez],
+        [heavy],
+        _ports(),
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
     )
     assert result.status == "infeasible"
 
@@ -346,8 +416,11 @@ def test_level3_result_metadata_populated(vessel_factory, cargo_factory) -> None
     v = vessel_factory(imo=9000001)
     c = _cargo(cargo_factory, "C-1", 0, 5)
     result: Level3Result = solve_level3(
-        [v], [c], _ports(),
-        horizon_start=HORIZON_START, horizon_days=45.0,
+        [v],
+        [c],
+        _ports(),
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
         bunker_price_usd_per_mt=600.0,
         n_speed_breakpoints=7,
     )

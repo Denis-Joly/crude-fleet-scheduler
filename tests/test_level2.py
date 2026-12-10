@@ -33,12 +33,22 @@ HORIZON_START = datetime(2026, 5, 1, tzinfo=UTC)
 def _ports() -> dict[str, Port]:
     return {
         "USHOU": Port(
-            locode="USHOU", name="Houston", country="US",
-            latitude=29.76, longitude=-95.37, max_draft_m=23.5, region=Region.USG,
+            locode="USHOU",
+            name="Houston",
+            country="US",
+            latitude=29.76,
+            longitude=-95.37,
+            max_draft_m=23.5,
+            region=Region.USG,
         ),
         "NLRTM": Port(
-            locode="NLRTM", name="Rotterdam", country="NL",
-            latitude=51.95, longitude=4.14, max_draft_m=24.0, region=Region.NWE,
+            locode="NLRTM",
+            name="Rotterdam",
+            country="NL",
+            latitude=51.95,
+            longitude=4.14,
+            max_draft_m=24.0,
+            region=Region.NWE,
         ),
     }
 
@@ -78,8 +88,12 @@ def test_single_vessel_single_cargo_loads_within_laycan(vessel_factory, cargo_fa
     ports = _ports()
     cost_fn = make_searoute_cost(ports)
     result = solve_level2(
-        [v], [c], ports, cost_fn,
-        horizon_start=HORIZON_START, horizon_days=45.0,
+        [v],
+        [c],
+        ports,
+        cost_fn,
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
     )
 
     assert result.status == "optimal"
@@ -108,8 +122,12 @@ def test_one_vessel_does_two_sequential_cargoes(vessel_factory, cargo_factory) -
     ports = _ports()
     cost_fn = make_searoute_cost(ports)
     result = solve_level2(
-        [v], [a, b], ports, cost_fn,
-        horizon_start=HORIZON_START, horizon_days=60.0,
+        [v],
+        [a, b],
+        ports,
+        cost_fn,
+        horizon_start=HORIZON_START,
+        horizon_days=60.0,
     )
 
     assert result.status == "optimal"
@@ -149,8 +167,12 @@ def test_overlap_forces_two_vessels(vessel_factory, cargo_factory) -> None:
     ports = _ports()
     cost_fn = make_searoute_cost(ports)
     result = solve_level2(
-        [v1, v2], [a, b], ports, cost_fn,
-        horizon_start=HORIZON_START, horizon_days=45.0,
+        [v1, v2],
+        [a, b],
+        ports,
+        cost_fn,
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
     )
 
     assert result.status == "optimal"
@@ -164,7 +186,8 @@ def test_overlap_forces_two_vessels(vessel_factory, cargo_factory) -> None:
 
 
 def test_late_arrival_incurs_demurrage_when_cheaper_than_extra_vessel(
-    vessel_factory, cargo_factory,
+    vessel_factory,
+    cargo_factory,
 ) -> None:
     """Two cargoes, one vessel — vessel must do both, second one will be
     very late. With low demurrage rate ($1k/day) and no second vessel,
@@ -177,8 +200,12 @@ def test_late_arrival_incurs_demurrage_when_cheaper_than_extra_vessel(
     ports = _ports()
     cost_fn = make_searoute_cost(ports)
     result = solve_level2(
-        [v], [a, b], ports, cost_fn,
-        horizon_start=HORIZON_START, horizon_days=60.0,
+        [v],
+        [a, b],
+        ports,
+        cost_fn,
+        horizon_start=HORIZON_START,
+        horizon_days=60.0,
     )
 
     assert result.status == "optimal"
@@ -208,8 +235,12 @@ def test_voyage_must_finish_within_horizon(vessel_factory, cargo_factory) -> Non
     ports = _ports()
     cost_fn = make_searoute_cost(ports)
     result = solve_level2(
-        [v1, v2], [a, b], ports, cost_fn,
-        horizon_start=HORIZON_START, horizon_days=45.0,
+        [v1, v2],
+        [a, b],
+        ports,
+        cost_fn,
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
     )
 
     assert result.status == "optimal"
@@ -225,19 +256,29 @@ def test_voyage_must_finish_within_horizon(vessel_factory, cargo_factory) -> Non
 def test_infeasible_when_no_eligible_vessel(vessel_factory, cargo_factory) -> None:
     """A heavy Maya cargo with only Suezmax vessels — no eligible pair."""
     suez = vessel_factory(
-        imo=9000001, dwt_tonnes=160_000, max_draft_m=17.0,
+        imo=9000001,
+        dwt_tonnes=160_000,
+        max_draft_m=17.0,
         vessel_class=VesselClass.SUEZMAX,
     )
     heavy = cargo_factory(
-        cargo_id="HEAVY", parcel_size_bbl=2_000_000, grade="Maya",
-        load_port="USHOU", discharge_port="NLRTM",
-        laycan_start=HORIZON_START, laycan_end=HORIZON_START + timedelta(days=2),
+        cargo_id="HEAVY",
+        parcel_size_bbl=2_000_000,
+        grade="Maya",
+        load_port="USHOU",
+        discharge_port="NLRTM",
+        laycan_start=HORIZON_START,
+        laycan_end=HORIZON_START + timedelta(days=2),
     )
     ports = _ports()
     cost_fn = make_searoute_cost(ports)
     result = solve_level2(
-        [suez], [heavy], ports, cost_fn,
-        horizon_start=HORIZON_START, horizon_days=45.0,
+        [suez],
+        [heavy],
+        ports,
+        cost_fn,
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
     )
     assert result.status == "infeasible"
 
@@ -251,8 +292,12 @@ def test_result_metadata_populated(vessel_factory, cargo_factory) -> None:
     ports = _ports()
     cost_fn = make_searoute_cost(ports)
     result: Level2Result = solve_level2(
-        [v], [c], ports, cost_fn,
-        horizon_start=HORIZON_START, horizon_days=45.0,
+        [v],
+        [c],
+        ports,
+        cost_fn,
+        horizon_start=HORIZON_START,
+        horizon_days=45.0,
     )
     assert result.n_vessels == 1
     assert result.n_cargoes == 1

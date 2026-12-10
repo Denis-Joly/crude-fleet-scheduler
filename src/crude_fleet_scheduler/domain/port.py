@@ -22,12 +22,12 @@ class Region(StrEnum):
     core trade lanes still validate.
     """
 
-    USG = "US_Gulf"               # Houston, Corpus Christi, Beaumont, etc.
-    NWE = "Northwest_Europe"      # Rotterdam, Antwerp, Le Havre, etc.
-    MED = "Mediterranean"         # Trieste, Augusta, Sidi Kerir, etc.
-    EAS = "East_Asia"             # Ningbo, Yeosu, Singapore, etc.
-    WAF = "West_Africa"           # Bonny, Forcados — relevant cross-trades
-    AG = "Arabian_Gulf"           # Ras Tanura, Mina al Ahmadi, etc.
+    USG = "US_Gulf"  # Houston, Corpus Christi, Beaumont, etc.
+    NWE = "Northwest_Europe"  # Rotterdam, Antwerp, Le Havre, etc.
+    MED = "Mediterranean"  # Trieste, Augusta, Sidi Kerir, etc.
+    EAS = "East_Asia"  # Ningbo, Yeosu, Singapore, etc.
+    WAF = "West_Africa"  # Bonny, Forcados — relevant cross-trades
+    AG = "Arabian_Gulf"  # Ras Tanura, Mina al Ahmadi, etc.
     OTHER = "Other"
 
 

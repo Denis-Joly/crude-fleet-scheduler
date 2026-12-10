@@ -120,11 +120,7 @@ class Level3VesselSchedule(BaseModel):
 
     @property
     def total_cost_usd(self) -> float:
-        return (
-            self.total_hire_cost_usd
-            + self.total_bunker_cost_usd
-            + self.total_demurrage_cost_usd
-        )
+        return self.total_hire_cost_usd + self.total_bunker_cost_usd + self.total_demurrage_cost_usd
 
 
 class Level3Result(BaseModel):
@@ -214,8 +210,11 @@ def solve_level3(
     orphan = {c.cargo_id for c in cargoes} - cargoes_with_candidates
     if orphan:
         return _infeasible_result(
-            vessels, cargoes, n_eligible,
-            n_speed_breakpoints, bunker_price_usd_per_mt,
+            vessels,
+            cargoes,
+            n_eligible,
+            n_speed_breakpoints,
+            bunker_price_usd_per_mt,
         )
 
     # --- pre-compute breakpoint constants per (v, c, k) -----------------
@@ -241,10 +240,7 @@ def solve_level3(
         for k, s_k in enumerate(speeds):
             sea_days = D_nm / (s_k * 24)
             T_k = sea_days + port_days
-            B_k = (
-                v.fuel_alpha * s_k * s_k * D_nm / 24.0
-                + v.fuel_beta * D_nm / (s_k * 24.0)
-            )
+            B_k = v.fuel_alpha * s_k * s_k * D_nm / 24.0 + v.fuel_beta * D_nm / (s_k * 24.0)
             hire_cost_k = daily * T_k
             bunker_cost_k = bunker_price_usd_per_mt * B_k
 
@@ -256,12 +252,12 @@ def solve_level3(
             bp_total_cost[v.imo, c.cargo_id, k] = hire_cost_k + bunker_cost_k
 
     for c in cargoes:
-        laycan_start_d[c.cargo_id] = (
-            c.laycan_start - horizon_start
-        ).total_seconds() / timedelta(days=1).total_seconds()
-        laycan_end_d[c.cargo_id] = (
-            c.laycan_end - horizon_start
-        ).total_seconds() / timedelta(days=1).total_seconds()
+        laycan_start_d[c.cargo_id] = (c.laycan_start - horizon_start).total_seconds() / timedelta(
+            days=1
+        ).total_seconds()
+        laycan_end_d[c.cargo_id] = (c.laycan_end - horizon_start).total_seconds() / timedelta(
+            days=1
+        ).total_seconds()
         demurrage_rate[c.cargo_id] = c.demurrage_rate_usd_per_day
 
     # Same-vessel cargo pairs and ballast times (Level 2 logic)
@@ -276,8 +272,10 @@ def solve_level3(
                 p_from = ports[src.discharge_port]
                 p_to = ports[dst.load_port]
                 ballast[v_imo, src.cargo_id, dst.cargo_id] = ballast_days(
-                    p_from.latitude, p_from.longitude,
-                    p_to.latitude, p_to.longitude,
+                    p_from.latitude,
+                    p_from.longitude,
+                    p_to.latitude,
+                    p_to.longitude,
                     distance_fn=distance_fn,  # default speed = 14.5 for ballast
                 )
 
@@ -337,43 +335,31 @@ def solve_level3(
 
     # C3: laycan-end upper bound with demurrage slack
     def _laycan_end_rule(model: pyo.ConcreteModel, v: int, c: str) -> pyo.Expression:
-        return (
-            model.t[v, c]
-            <= laycan_end_d[c] + model.d[v, c] + big_m * (1 - model.x[v, c])
-        )
+        return model.t[v, c] <= laycan_end_d[c] + model.d[v, c] + big_m * (1 - model.x[v, c])
 
     m.laycan_end_cons = pyo.Constraint(m.E, rule=_laycan_end_rule)
 
     # C4: voyage finishes within horizon
     def _horizon_rule(model: pyo.ConcreteModel, v: int, c: str) -> pyo.Expression:
-        return (
-            model.t[v, c] + voyage_time_expr(model, v, c)
-            <= horizon_days + big_m * (1 - model.x[v, c])
+        return model.t[v, c] + voyage_time_expr(model, v, c) <= horizon_days + big_m * (
+            1 - model.x[v, c]
         )
 
     m.horizon_cons = pyo.Constraint(m.E, rule=_horizon_rule)
 
     # C5: c1 before c2
     def _seq_c1_first(model: pyo.ConcreteModel, v: int, c1: str, c2: str) -> pyo.Expression:
-        return (
-            model.t[v, c2]
-            >= model.t[v, c1]
-            + voyage_time_expr(model, v, c1)
-            + ballast[v, c1, c2]
-            - big_m * (3 - model.x[v, c1] - model.x[v, c2] - model.z[v, c1, c2])
-        )
+        return model.t[v, c2] >= model.t[v, c1] + voyage_time_expr(model, v, c1) + ballast[
+            v, c1, c2
+        ] - big_m * (3 - model.x[v, c1] - model.x[v, c2] - model.z[v, c1, c2])
 
     m.seq_c1_first = pyo.Constraint(m.P, rule=_seq_c1_first)
 
     # C6: c2 before c1
     def _seq_c2_first(model: pyo.ConcreteModel, v: int, c1: str, c2: str) -> pyo.Expression:
-        return (
-            model.t[v, c1]
-            >= model.t[v, c2]
-            + voyage_time_expr(model, v, c2)
-            + ballast[v, c2, c1]
-            - big_m * (2 - model.x[v, c1] - model.x[v, c2] + model.z[v, c1, c2])
-        )
+        return model.t[v, c1] >= model.t[v, c2] + voyage_time_expr(model, v, c2) + ballast[
+            v, c2, c1
+        ] - big_m * (2 - model.x[v, c1] - model.x[v, c2] + model.z[v, c1, c2])
 
     m.seq_c2_first = pyo.Constraint(m.P, rule=_seq_c2_first)
 
@@ -392,9 +378,7 @@ def solve_level3(
     m.z2_sum_cons = pyo.Constraint(m.E, rule=_z2_sum_rule)
 
     # Adjacency: λ_k ≤ z2_{k-1} + z2_k (with edge cases at k=0 and k=K-1)
-    def _adjacency_rule(
-        model: pyo.ConcreteModel, v: int, c: str, k: int
-    ) -> pyo.Expression:
+    def _adjacency_rule(model: pyo.ConcreteModel, v: int, c: str, k: int) -> pyo.Expression:
         if k == 0:
             return model.lam[v, c, 0] <= model.z2[v, c, 0]
         if k == K - 1:
@@ -437,9 +421,13 @@ def solve_level3(
 
     if status != "optimal":
         return _infeasible_result(
-            vessels, cargoes, n_eligible,
-            n_speed_breakpoints, bunker_price_usd_per_mt,
-            status=status, wall_time_s=wall_time,
+            vessels,
+            cargoes,
+            n_eligible,
+            n_speed_breakpoints,
+            bunker_price_usd_per_mt,
+            status=status,
+            wall_time_s=wall_time,
         )
 
     solver.load_vars()
@@ -462,9 +450,7 @@ def solve_level3(
         T_realised = sum(lams[k] * bp_T[v_imo, c_id, k] for k in range(K))
         bunker_mt_realised = sum(lams[k] * bp_bunker[v_imo, c_id, k] for k in range(K))
         hire_cost_realised = sum(lams[k] * bp_hire_cost[v_imo, c_id, k] for k in range(K))
-        bunker_cost_realised = sum(
-            lams[k] * bp_bunker_cost[v_imo, c_id, k] for k in range(K)
-        )
+        bunker_cost_realised = sum(lams[k] * bp_bunker_cost[v_imo, c_id, k] for k in range(K))
 
         sea_days = T_realised - port_days
         t_load = float(pyo.value(m.t[v_imo, c_id]) or 0.0)

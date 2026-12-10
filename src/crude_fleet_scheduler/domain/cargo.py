@@ -94,7 +94,5 @@ class Cargo(BaseModel):
     @model_validator(mode="after")
     def _load_and_discharge_distinct(self) -> Cargo:
         if self.load_port == self.discharge_port:
-            raise ValueError(
-                f"load_port and discharge_port must differ; both = {self.load_port}"
-            )
+            raise ValueError(f"load_port and discharge_port must differ; both = {self.load_port}")
         return self

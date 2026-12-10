@@ -127,11 +127,15 @@ def test_unknown_port_raises(vessel_factory, cargo_factory) -> None:
 
 def test_eligible_pairs_filters_inelligible(vessel_factory, cargo_factory) -> None:
     suez = vessel_factory(
-        imo=9000001, dwt_tonnes=160_000, max_draft_m=17.0,
+        imo=9000001,
+        dwt_tonnes=160_000,
+        max_draft_m=17.0,
         vessel_class=VesselClass.SUEZMAX,
     )
     vlcc = vessel_factory(
-        imo=9000002, dwt_tonnes=300_000, max_draft_m=22.5,
+        imo=9000002,
+        dwt_tonnes=300_000,
+        max_draft_m=22.5,
         vessel_class=VesselClass.VLCC,
     )
     light = cargo_factory(cargo_id="C-LIGHT", parcel_size_bbl=1_000_000, grade="WTI Midland")

@@ -131,9 +131,7 @@ def test_searoute_nm_cache_distinguishes_restrictions() -> None:
 # ------------------------------------------------------- end-to-end cost
 
 
-def test_make_searoute_cost_produces_sensible_dollar_values(
-    vessel_factory, cargo_factory
-) -> None:
+def test_make_searoute_cost_produces_sensible_dollar_values(vessel_factory, cargo_factory) -> None:
     """Houston→Rotterdam VLCC voyage at 14.5 knots:
 
     - Distance: ~5000 nm
@@ -147,14 +145,22 @@ def test_make_searoute_cost_produces_sensible_dollar_values(
 
     ports = {
         "USHOU": Port(
-            locode="USHOU", name="Houston", country="US",
-            latitude=HOUSTON[0], longitude=HOUSTON[1],
-            max_draft_m=23.0, region=Region.USG,
+            locode="USHOU",
+            name="Houston",
+            country="US",
+            latitude=HOUSTON[0],
+            longitude=HOUSTON[1],
+            max_draft_m=23.0,
+            region=Region.USG,
         ),
         "NLRTM": Port(
-            locode="NLRTM", name="Rotterdam", country="NL",
-            latitude=ROTTERDAM[0], longitude=ROTTERDAM[1],
-            max_draft_m=24.0, region=Region.NWE,
+            locode="NLRTM",
+            name="Rotterdam",
+            country="NL",
+            latitude=ROTTERDAM[0],
+            longitude=ROTTERDAM[1],
+            max_draft_m=24.0,
+            region=Region.NWE,
         ),
     }
     vessel = vessel_factory(daily_hire_usd=50_000)
@@ -165,9 +171,7 @@ def test_make_searoute_cost_produces_sensible_dollar_values(
     assert 700_000 < usd < 1_100_000
 
 
-def test_searoute_cost_higher_than_naive_on_canal_route(
-    vessel_factory, cargo_factory
-) -> None:
+def test_searoute_cost_higher_than_naive_on_canal_route(vessel_factory, cargo_factory) -> None:
     """For Houston→Chiba, searoute is ~70% longer than great circle, so
     the searoute-based cost must be substantially higher. This is the
     motivation for the swap: naive cost was systematically *under*-stating
@@ -177,14 +181,22 @@ def test_searoute_cost_higher_than_naive_on_canal_route(
 
     ports = {
         "USHOU": Port(
-            locode="USHOU", name="Houston", country="US",
-            latitude=HOUSTON[0], longitude=HOUSTON[1],
-            max_draft_m=23.0, region=Region.USG,
+            locode="USHOU",
+            name="Houston",
+            country="US",
+            latitude=HOUSTON[0],
+            longitude=HOUSTON[1],
+            max_draft_m=23.0,
+            region=Region.USG,
         ),
         "JPCHB": Port(
-            locode="JPCHB", name="Chiba", country="JP",
-            latitude=CHIBA[0], longitude=CHIBA[1],
-            max_draft_m=23.0, region=Region.EAS,
+            locode="JPCHB",
+            name="Chiba",
+            country="JP",
+            latitude=CHIBA[0],
+            longitude=CHIBA[1],
+            max_draft_m=23.0,
+            region=Region.EAS,
         ),
     }
     vessel = vessel_factory(daily_hire_usd=50_000)
@@ -192,4 +204,4 @@ def test_searoute_cost_higher_than_naive_on_canal_route(
 
     naive = make_naive_cost(ports)(vessel, cargo)
     real = make_searoute_cost(ports)(vessel, cargo)
-    assert real > naive * 1.4   # at least 40% higher
+    assert real > naive * 1.4  # at least 40% higher

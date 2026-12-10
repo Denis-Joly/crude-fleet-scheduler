@@ -128,9 +128,7 @@ class CrudeGrade(BaseModel):
         return bbl_to_mt(parcel_size_bbl, self.density_kg_m3)
 
     @classmethod
-    def from_api(
-        cls, name: str, api_gravity: float, sulfur_pct: float | None = None
-    ) -> CrudeGrade:
+    def from_api(cls, name: str, api_gravity: float, sulfur_pct: float | None = None) -> CrudeGrade:
         """Build a grade from API gravity, deriving density.
 
         Use this in registries where API gravity is the canonical input
@@ -154,17 +152,17 @@ REFERENCE_GRADES: dict[str, CrudeGrade] = {
     g.name: g
     for g in [
         # US Gulf exports (primary load region)
-        CrudeGrade.from_api("WTI Midland",    api_gravity=42.0, sulfur_pct=0.24),
-        CrudeGrade.from_api("WTS",            api_gravity=32.0, sulfur_pct=1.30),
-        CrudeGrade.from_api("Mars",           api_gravity=29.5, sulfur_pct=1.85),
+        CrudeGrade.from_api("WTI Midland", api_gravity=42.0, sulfur_pct=0.24),
+        CrudeGrade.from_api("WTS", api_gravity=32.0, sulfur_pct=1.30),
+        CrudeGrade.from_api("Mars", api_gravity=29.5, sulfur_pct=1.85),
         # North Sea (NWE benchmark)
-        CrudeGrade.from_api("Brent",          api_gravity=38.0, sulfur_pct=0.40),
-        CrudeGrade.from_api("Forties",        api_gravity=40.0, sulfur_pct=0.56),
+        CrudeGrade.from_api("Brent", api_gravity=38.0, sulfur_pct=0.40),
+        CrudeGrade.from_api("Forties", api_gravity=40.0, sulfur_pct=0.56),
         # West Africa (cross-trades into NWE / EAS)
-        CrudeGrade.from_api("Bonny Light",    api_gravity=35.0, sulfur_pct=0.16),
+        CrudeGrade.from_api("Bonny Light", api_gravity=35.0, sulfur_pct=0.16),
         # Russia / Med (Urals — pre-sanctions baseline)
-        CrudeGrade.from_api("Urals",          api_gravity=31.0, sulfur_pct=1.40),
+        CrudeGrade.from_api("Urals", api_gravity=31.0, sulfur_pct=1.40),
         # Heavy benchmark for eligibility-edge testing
-        CrudeGrade.from_api("Maya",           api_gravity=22.0, sulfur_pct=3.40),
+        CrudeGrade.from_api("Maya", api_gravity=22.0, sulfur_pct=3.40),
     ]
 }

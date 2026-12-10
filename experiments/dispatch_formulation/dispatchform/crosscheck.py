@@ -30,7 +30,7 @@ def _drafts(s: Scenario) -> tuple[dict[str, float], dict[str, float]] | None:
     return vessel_draft, port_draft
 
 
-def level1_optimum(s: Scenario) -> int | None | str:
+def level1_optimum(s: Scenario) -> int | str | None:
     """Optimal cost from Level 1, ``None`` if infeasible, ``'n/a'`` if inexpressible."""
     if s.required or s.budget is not None or s.cargo_rule != "exactly_once" or s.vessel_cap != 1:
         return "n/a"

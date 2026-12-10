@@ -187,18 +187,22 @@ def solve_level2(
         disch = ports[c.discharge_port]
         base_costs[v.imo, c.cargo_id] = cost_fn(v, c)
         voyage_dur[v.imo, c.cargo_id] = voyage_days(
-            load.latitude, load.longitude,
-            disch.latitude, disch.longitude,
-            speed_knots=speed_knots, port_days=port_days, distance_fn=distance_fn,
+            load.latitude,
+            load.longitude,
+            disch.latitude,
+            disch.longitude,
+            speed_knots=speed_knots,
+            port_days=port_days,
+            distance_fn=distance_fn,
         )
 
     for c in cargoes:
-        laycan_start_d[c.cargo_id] = (
-            c.laycan_start - horizon_start
-        ).total_seconds() / timedelta(days=1).total_seconds()
-        laycan_end_d[c.cargo_id] = (
-            c.laycan_end - horizon_start
-        ).total_seconds() / timedelta(days=1).total_seconds()
+        laycan_start_d[c.cargo_id] = (c.laycan_start - horizon_start).total_seconds() / timedelta(
+            days=1
+        ).total_seconds()
+        laycan_end_d[c.cargo_id] = (c.laycan_end - horizon_start).total_seconds() / timedelta(
+            days=1
+        ).total_seconds()
         demurrage_rate[c.cargo_id] = c.demurrage_rate_usd_per_day
 
     # cargoes_by_vessel: list of cargoes each vessel is eligible for
@@ -214,9 +218,12 @@ def solve_level2(
                 p_from = ports[src.discharge_port]
                 p_to = ports[dst.load_port]
                 ballast[v_imo, src.cargo_id, dst.cargo_id] = ballast_days(
-                    p_from.latitude, p_from.longitude,
-                    p_to.latitude, p_to.longitude,
-                    speed_knots=speed_knots, distance_fn=distance_fn,
+                    p_from.latitude,
+                    p_from.longitude,
+                    p_to.latitude,
+                    p_to.longitude,
+                    speed_knots=speed_knots,
+                    distance_fn=distance_fn,
                 )
 
     # Big-M default — generous, doesn't hurt correctness, mildly hurts LP relaxation
@@ -261,38 +268,28 @@ def solve_level2(
 
     # C3: laycan-end upper bound with demurrage slack (only when assigned)
     def _laycan_end_rule(model: pyo.ConcreteModel, v: int, c: str) -> pyo.Expression:
-        return (
-            model.t[v, c]
-            <= laycan_end_d[c] + model.d[v, c] + big_m * (1 - model.x[v, c])
-        )
+        return model.t[v, c] <= laycan_end_d[c] + model.d[v, c] + big_m * (1 - model.x[v, c])
 
     m.laycan_end_cons = pyo.Constraint(m.E, rule=_laycan_end_rule)
 
     # C4: voyage must finish within horizon
     def _horizon_rule(model: pyo.ConcreteModel, v: int, c: str) -> pyo.Expression:
-        return (
-            model.t[v, c] + voyage_dur[v, c]
-            <= horizon_days + big_m * (1 - model.x[v, c])
-        )
+        return model.t[v, c] + voyage_dur[v, c] <= horizon_days + big_m * (1 - model.x[v, c])
 
     m.horizon_cons = pyo.Constraint(m.E, rule=_horizon_rule)
 
     # C5: c1 before c2 (active when z=1, both x=1)
     def _seq_c1_first(model: pyo.ConcreteModel, v: int, c1: str, c2: str) -> pyo.Expression:
-        return (
-            model.t[v, c2]
-            >= model.t[v, c1] + voyage_dur[v, c1] + ballast[v, c1, c2]
-            - big_m * (3 - model.x[v, c1] - model.x[v, c2] - model.z[v, c1, c2])
+        return model.t[v, c2] >= model.t[v, c1] + voyage_dur[v, c1] + ballast[v, c1, c2] - big_m * (
+            3 - model.x[v, c1] - model.x[v, c2] - model.z[v, c1, c2]
         )
 
     m.seq_c1_first = pyo.Constraint(m.P, rule=_seq_c1_first)
 
     # C6: c2 before c1 (active when z=0, both x=1)
     def _seq_c2_first(model: pyo.ConcreteModel, v: int, c1: str, c2: str) -> pyo.Expression:
-        return (
-            model.t[v, c1]
-            >= model.t[v, c2] + voyage_dur[v, c2] + ballast[v, c2, c1]
-            - big_m * (2 - model.x[v, c1] - model.x[v, c2] + model.z[v, c1, c2])
+        return model.t[v, c1] >= model.t[v, c2] + voyage_dur[v, c2] + ballast[v, c2, c1] - big_m * (
+            2 - model.x[v, c1] - model.x[v, c2] + model.z[v, c1, c2]
         )
 
     m.seq_c2_first = pyo.Constraint(m.P, rule=_seq_c2_first)
