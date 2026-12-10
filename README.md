@@ -41,7 +41,9 @@ python -m pytest tests experiments/dispatch_formulation/tests
 
 ## Streamlit prototype
 
-Run `streamlit run streamlit_app.py` to see the Python-to-React component demo. It passes a sample vessel list and the selected time horizon to the timeline component. The scheduling models run separately. [Screenshot](docs/screenshots/streamlit_app_poc.png) · [Component development instructions](app/components/fleet_timeline/README.md)
+Move the horizon slider to update the React timeline component for two sample vessels. If Streamlit shows a sleeping page, choose **Yes, get this app back up!** and allow the service to start. [Open the live prototype](https://crude-fleet-scheduler.streamlit.app/)
+
+To run the prototype locally, use `streamlit run streamlit_app.py`. The scheduling models run separately. [Screenshot](docs/screenshots/streamlit_app_poc.png) · [Component development instructions](app/components/fleet_timeline/README.md)
 
 ## License
 
