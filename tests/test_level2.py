@@ -109,15 +109,18 @@ def test_single_vessel_single_cargo_loads_within_laycan(vessel_factory, cargo_fa
 
 
 def test_one_vessel_does_two_sequential_cargoes(vessel_factory, cargo_factory) -> None:
-    """Cargo A loads day 0-2, cargo B loads day 30-32. USHOU→NLRTM is
+    """Cargo A loads day 0-2, cargo B loads day 30-36. USHOU→NLRTM is
     ~17 voyage days; ballast back to USHOU is ~14 sea days. So the
     vessel can do A then B with no demurrage:
         t_A ≈ 0-2, completes ≈ 18, ballast 14, ready ≈ 32 → fits B's window.
+    B's window keeps a few days of slack: searoute's network changes between
+    releases (USHOU→NLRTM is 5,010 nm in 1.5.0, 5,050 nm in 1.6.2), and the
+    test is about sequencing, not about a knife-edge arrival.
     Expected: single vessel takes both cargoes, zero demurrage.
     """
     v = vessel_factory(imo=9000001, daily_hire_usd=50_000)
     a = _cargo(cargo_factory, "A", laycan_open_day=0, laycan_close_day=2)
-    b = _cargo(cargo_factory, "B", laycan_open_day=30, laycan_close_day=32)
+    b = _cargo(cargo_factory, "B", laycan_open_day=30, laycan_close_day=36)
 
     ports = _ports()
     cost_fn = make_searoute_cost(ports)
