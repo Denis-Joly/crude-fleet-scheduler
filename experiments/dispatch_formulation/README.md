@@ -2,15 +2,16 @@
 
 Can a small language model (`Qwen2.5-Coder-1.5B-Instruct`) turn a
 dispatcher's English brief plus a vessel–cargo cost table into the right
-optimisation model? Every prediction is compiled with Pyomo, solved with
-HiGHS, and checked against an independent verifier that enumerates every
-plan. Full write-up: [results/REPORT.md](results/REPORT.md).
+optimisation model? The evaluator compiles valid formulations in Pyomo and uses
+HiGHS to solve them. It checks the permitted plans by enumeration for up to
+nine vessel–cargo pairs and by MILP counterexample search for larger cases.
+[Results and failure analysis](results/REPORT.md)
 
 ### 1. What must the model produce?
 
 A versioned JSON formulation: the objective plus constraint rows over binary
 `x[vessel, cargo]`. The compiler supplies the variables and costs; the model
-supplies only the rows.
+supplies the objective and constraint rows.
 
 ```json
 {"version": 1, "objective": {"sense": "min", "expression": "total_cost"},
@@ -96,12 +97,12 @@ non-integer values are a recorded parse failure. Missing rows stay missing.
 
 1. **Ground truth** (`verifier.py`) is a plain Python predicate over the
    scenario facts. It imports no compiler, Pyomo or reference JSON (a test
-   enforces this). At benchmark sizes it enumerates every 0/1 matrix (≤ 512),
+   enforces this). With up to nine vessel–cargo pairs it enumerates every 0/1 matrix (≤ 512),
    including incomplete plans and double-used vessels, and returns the feasible
    set and exact optimum. Larger scenarios use the solver-based check below.
-2. The prediction is compiled to Pyomo (`formulation.py`). The **compiled
-   constraints** are evaluated on the same matrices. Any disagreement yields a
-   witness matrix.
+2. The prediction is compiled to Pyomo (`formulation.py`). For small cases the compiled
+   constraints are evaluated on the same matrices. For larger cases HiGHS
+   searches for an assignment allowed by only one formulation.
 3. HiGHS solves the prediction. The returned plan's cost is recomputed from the
    input table.
 4. `semantic_pass` = valid output ∧ `min total_cost` ∧ identical feasible sets ∧
@@ -111,13 +112,13 @@ non-integer values are a recorded parse failure. Missing rows stay missing.
 
 ### Beyond enumeration: the solver-based check (`dispatchform/linear.py`)
 
-Enumeration stops at about 9 vessel–cargo pairs (512 plans). Above that,
+Enumeration stops at 9 vessel–cargo pairs (512 plans). Above that,
 `score` switches automatically (`ENUMERATION_LIMIT = 9`) to an exact check
 that asks HiGHS questions instead of listing plans:
 
 - The brief's rules are written a second time, from the facts, as integer
   linear rows (`verifier.brief_rows`). A test confirms these rows accept
-  exactly the plans the predicate accepts on every benchmark scenario.
+  exactly the plans the predicate accepts on every v1 benchmark scenario.
 - The compiled prediction is read back as linear rows (`formulation.linear_rows`).
 - For each row on one side, one MILP looks for a 0/1 plan that satisfies
   everything on the other side but breaks that row. This is done in both
@@ -131,7 +132,7 @@ that asks HiGHS questions instead of listing plans:
   cannot silently flip a verdict. If HiGHS does not settle a query in time, the
   verdict is recorded as `milp_undecided` and never counts as a pass.
 
-On all 1,564 frozen v1-split predictions it gives the same verdict as enumeration
+On all 1,964 frozen v1-split predictions it gives the same verdict as enumeration
 (`tests/test_scalable_verifier.py`). On synthetic fleets far past
 enumeration (`bench_verifier.py`, six hand-injected faults modelled on the
 LoRA model's real errors), each reference passes and every fault is caught
@@ -204,7 +205,7 @@ scenario. Decoding is greedy with at most 384 new tokens.
 |---|---|
 | `constant` | Ignores the brief: always `each_cargo == 1`, `each_vessel <= 1`, `min total_cost` |
 | `base` | The untuned model with the one worked example |
-| `lora` | Same prompt; LoRA rank 16, alpha 32, on `q_proj`/`v_proj`; AdamW, lr 2e-4, 20 warmup steps then linear decay; effective batch 16 (4 × 4 accumulation); 3 epochs over 1,600 train items (300 steps). Loss on completion tokens only. The epoch is chosen by validation semantic pass rate; test is run once, on that epoch only |
+| `lora` | Same prompt; LoRA rank 16, alpha 32, on `q_proj`/`v_proj`; AdamW, lr 2e-4, 20 warmup steps then linear decay; effective batch 16 (4 × 4 accumulation); 3 epochs over 1,600 train items (300 steps). Loss on completion tokens only. Validation semantic pass rate selects the reported checkpoint. Epoch 1 also had an early test evaluation (see the protocol note below) |
 
 ### Baselines on test (`results/RESULTS.md`)
 
@@ -235,7 +236,7 @@ feasible briefs with a wrong formulation.
 | 2 | 97/100 | 81/84 | 16/16 |
 | **3 (selected)** | **99/100** | **83/84** | **16/16** |
 
-The epochs differ by one or two briefs, which is within noise; the rule
+The epochs differ by one or two validation briefs. The rule
 fixed in advance (highest validation pass rate) picks epoch 3. Training took
 4.7 h on CPU (300 steps, 2.18 M trainable parameters, peak RSS 39.7 GB).
 
@@ -264,7 +265,7 @@ combinations it never trained on. The benchmark is templated, with one
 phrasing per rule type in each of the validation and test pools, so the
 result says nothing about free-form briefs written by real dispatchers.
 
-**Protocol note.** At the user's request, the epoch-1 adapter was run on test
+**Protocol note.** The epoch-1 adapter was evaluated on test
 (`predictions/lora_epoch1_test.jsonl`) before epochs 2–3 existed. The epoch
 used for the headline result is still chosen on validation alone.
 
@@ -503,7 +504,7 @@ python3.13 -m venv .venv
 
 ```bash
 .venv/bin/python experiments/dispatch_formulation/run_demo.py                    # replay faults + saved model output
-.venv/bin/python experiments/dispatch_formulation/report.py                      # rebuild results/RESULTS.md from predictions/
+.venv/bin/python experiments/dispatch_formulation/report.py                      # rebuild the v1–v4 tables from frozen predictions
 .venv/bin/python experiments/dispatch_formulation/build_benchmark.py --check     # regenerate benchmark (~30 s), compare frozen hashes
 .venv/bin/python experiments/dispatch_formulation/bench_verifier.py             # solver-based verifier up to 40x60 (~10 s)
 .venv/bin/python experiments/dispatch_formulation/build_benchmark_v2.py --check  # regenerate v2 stress set (~10 s), compare hash
@@ -547,6 +548,7 @@ done                                       # heldout_v4 also: constant, base, lo
 `--resume` to continue after an interruption):
 
 ```bash
+mkdir -p logs
 .venv/bin/python experiments/dispatch_formulation/train.py --overfit-check --out runs/overfit16
 tmux new -s lora_full
 caffeinate -i .venv/bin/python experiments/dispatch_formulation/train.py --out runs/full --device cpu 2>&1 | tee logs/lora_full_$(date +%Y%m%d_%H%M%S).log
@@ -572,7 +574,7 @@ caffeinate -i .venv/bin/python experiments/dispatch_formulation/train.py --out r
   --micro-batch 2 --grad-accum 8 --warmup-steps 3
 ```
 
-**Checkpoint selection and test** (validation picks the epoch; test runs once):
+**Checkpoint selection and test** (validation selects the reported checkpoint):
 
 ```bash
 for k in 1 2 3; do .venv/bin/python experiments/dispatch_formulation/predict.py --method lora --split val \

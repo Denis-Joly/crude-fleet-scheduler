@@ -1,63 +1,48 @@
 # Crude Fleet Scheduler
 
 [![CI](https://github.com/Denis-Joly/crude-fleet-scheduler/actions/workflows/ci.yml/badge.svg)](https://github.com/Denis-Joly/crude-fleet-scheduler/actions/workflows/ci.yml)
-[![Live demo](https://img.shields.io/badge/live%20demo-streamlit-ff4b4b?logo=streamlit&logoColor=white)](https://crude-fleet-scheduler.streamlit.app)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-MILP-based scheduler for crude oil tanker fleets (VLCC / Suezmax). Assigns cargoes to vessels over a 45-day horizon, minimizing charter cost, bunker fuel consumption, and demurrage exposure — with SOS2 linearization of the cubic fuel–speed relationship.
+How should a tanker fleet cover its cargo commitments, and can a language model translate a dispatcher's instructions into a correct optimisation model? This repository contains three mixed-integer scheduling models and a separate experiment on language-model post-training.
 
-**Status:** pre-start scaffolding (Apr 20 – May 3, 2026). See [docs/overview.md](docs/overview.md) for the full project summary.
+## Dispatch formulation experiment
 
-**Live demo:** [crude-fleet-scheduler.streamlit.app](https://crude-fleet-scheduler.streamlit.app) — pre-start placeholder; the real optimizer + D3/Mapbox time-slider ship Week 12.
+Given an English dispatch brief and a vessel–cargo cost table, Qwen2.5-Coder-1.5B-Instruct writes a binary integer program. The evaluator checks whether the program allows exactly the schedules specified in the brief and whether the solver returns a valid result. On the synthetic stress test, 39 of 337 feasible briefs produced the right optimal cost with the wrong constraints after LoRA fine-tuning.
 
-![Streamlit Cloud PoC — custom React component receiving state from Python](docs/screenshots/streamlit_app_poc.png)
+| Evaluation | Result on the same briefs |
+| --- | --- |
+| 420 synthetic stress-test briefs | The LoRA adapter passed 285 (67.9%). The base model with one worked example passed 92 (21.9%). |
+| 360 reserved briefs for the reinforcement-learning comparison | GRPO and the supervised control each passed 228 (63.3%). Both started from an adapter that passed 220 (61.1%). |
 
-*Pre-start proof-of-concept running on Streamlit Cloud: the custom React component (dark box) is mounted inside the Streamlit app and receiving slider state + vessel data from the Python side. This validates the entire Week 12 deployment pipeline — Vite-built bundle, committed `build/`, React ↔ Streamlit bridge — before any optimization code is written.*
+The experiment directory contains the data, verifier, training code, adapter checkpoints and frozen predictions. The CPU demo replays model outputs and shows a schedule on which an incorrect formulation disagrees with the brief. [Experiment and reproduction commands](experiments/dispatch_formulation/) · [Results and failure analysis](experiments/dispatch_formulation/results/REPORT.md)
 
-## Highlights
-- **SOS2 speed-fuel linearization** — same technique used in [pytfa](https://github.com/EPFL-LCSB/pytfa) for thermodynamic Gibbs-free-energy constraints, applied here to bunker fuel.
-- **Open-source solver stack** — SCIP (native SOS2, Apache 2.0) via `pyscipopt` by default, HiGHS for fast non-SOS models, Gurobi supported as an optional performance benchmark. No commercial license required to run or deploy.
-- **Hybrid dashboard** — Streamlit shell with a custom React + D3 + Mapbox time-slider component showing the optimized fleet animating across the horizon.
-- **Production-quality data layer** — Pydantic-validated ingestion of MarineCadastre AIS, Equasis vessel specs, World Port Index ports.
+## Fleet scheduling models
 
-## Quick start
+- **Assignment.** Match cargoes to vessels at minimum cost under capacity and port-draft constraints. [Level 1](src/crude_fleet_scheduler/model/level1.py)
+- **Scheduling.** Sequence voyages with loading windows, ballast travel between cargoes and demurrage penalties for late loading. [Level 2](src/crude_fleet_scheduler/model/level2.py)
+- **Speed selection.** Choose sailing speeds by balancing charter time against fuel consumption. The model represents the fuel curve with piecewise-linear segments and binary variables so HiGHS can solve it. [Level 3](src/crude_fleet_scheduler/model/level3.py)
 
-```bash
-pip install -c requirements/constraints.txt -e ".[dev]"   # pinned versions CI also uses; includes SCIP via pyscipopt
-# pip install -c requirements/constraints.txt -e ".[dev,gurobi]"   # optional: adds gurobipy for benchmarking
-pre-commit install
-pytest
+## Run locally
 
-# run the app (release mode — serves the committed React bundle)
-streamlit run streamlit_app.py
-
-# pick a different solver at runtime:
-CFS_SOLVER=highs streamlit run streamlit_app.py
-```
-
-### Working on the React component
+From the repository root in a Python virtual environment:
 
 ```bash
-cd app/components/fleet_timeline
-npm install
-npm run dev                     # Vite on :3001, hot reload
-
-# in another terminal, from repo root:
-FLEET_TIMELINE_DEV=1 streamlit run streamlit_app.py
+python -m pip install -c requirements/constraints.txt -e ".[dev]"
+python -m pytest tests
+python experiments/dispatch_formulation/run_demo.py
 ```
 
-Before pushing any change to the component, rebuild and commit the output:
+To run both test suites, including the training-code tests:
 
 ```bash
-cd app/components/fleet_timeline && npm run build
-git add build/ && git commit -m "rebuild fleet_timeline bundle"
+python -m pip install -c requirements/constraints.txt -e ".[dev,research]"
+python -m pytest tests experiments/dispatch_formulation/tests
 ```
 
-Streamlit Cloud has no Node runtime, so the committed `build/` directory is
-what it serves.
+## Streamlit prototype
 
-## Out of scope
-Real-time re-optimization, ML demand forecasting, FFA hedging, emissions compliance (CII/EU ETS), chartering strategy, product tankers / LNG / dry bulk.
+Run `streamlit run streamlit_app.py` to see the Python-to-React component demo. It passes a sample vessel list and the selected time horizon to the timeline component. The scheduling models run separately. [Screenshot](docs/screenshots/streamlit_app_poc.png) · [Component development instructions](app/components/fleet_timeline/README.md)
 
 ## License
-MIT
+
+[MIT](LICENSE)

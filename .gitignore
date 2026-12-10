@@ -11,6 +11,9 @@ venv/
 .env.*
 !.env.example
 
+# Local training and evaluation console logs
+/logs/
+
 # Tooling
 .pytest_cache/
 .ruff_cache/

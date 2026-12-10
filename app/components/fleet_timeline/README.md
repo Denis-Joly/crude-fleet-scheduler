@@ -1,8 +1,8 @@
 # fleet_timeline component
 
-Custom Streamlit component — time-slider map of the optimized fleet schedule.
-This directory is the **pre-start scaffold** that proves the toolchain; the
-real D3 + Mapbox implementation lands in Week 12 per project plan §7.
+This React component displays sample vessels and a time horizon supplied by
+the Streamlit app. Change the horizon slider to see the component receive
+updated values from Python.
 
 ## Local dev
 
