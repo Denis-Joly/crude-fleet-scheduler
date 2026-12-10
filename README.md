@@ -39,11 +39,11 @@ python -m pip install -c requirements/constraints.txt -e ".[dev,research]"
 python -m pytest tests experiments/dispatch_formulation/tests
 ```
 
-## Streamlit prototype
+## Interactive fleet scheduler
 
-Move the horizon slider to update the React timeline component for two sample vessels. If Streamlit shows a sleeping page, choose **Yes, get this app back up!** and allow the service to start. [Open the live prototype](https://crude-fleet-scheduler.streamlit.app/)
+Choose a loading deadline for the second of two synthetic crude cargoes. The Level 2 model finds the cheapest schedule, including the cost of a second ship and fees for late loading. The timeline shows the cargo assigned to each ship and when a ship returns empty. [Try the fleet scheduler](https://crude-fleet-scheduler.streamlit.app/)
 
-To run the prototype locally, use `streamlit run streamlit_app.py`. The scheduling models run separately. [Screenshot](docs/screenshots/streamlit_app_poc.png) · [Component development instructions](app/components/fleet_timeline/README.md)
+To run the same demo after installing the project, use `streamlit run streamlit_app.py`.
 
 ## License
 
