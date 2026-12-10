@@ -83,21 +83,31 @@ def brief_v3(s: Scenario, wording: Wording, bank: Bank, seed: str) -> str:
     return " ".join(sentences + restated)
 
 
-def _build(split: str, slices: list, bank: Bank, combos: list[Combo],  # type: ignore[type-arg]
-           avoid: set[str]) -> list[dict[str, Any]]:  # fmt: skip
+BANK_NAMES = {id(V2): "v2_bank", id(HELDOUT): "v3_heldout"}
+
+
+def build_slices(split: str, slices: list, bank: Bank, combos: list[Combo],  # type: ignore[type-arg]
+                 avoid: set[str], master_seed: str = MASTER_SEED) -> list[dict[str, Any]]:  # fmt: skip
+    """Sample and word every slice; ``avoid`` grows so no scenario repeats.
+
+    A slice is ``(name, n, sizes, wordings)`` or ``(name, n, sizes, wordings, bank)``
+    to override ``bank`` for that slice. Slices named ``*_scale`` or ``*_size`` use
+    equal counts per size.
+    """
     items: list[dict[str, Any]] = []
-    for slice_, n, sizes, wordings in slices:
-        rng = random.Random(f"{MASTER_SEED}:{split}:{slice_}")
+    for slice_, n, sizes, wordings, *own in slices:
+        b = own[0] if own else bank
+        rng = random.Random(f"{master_seed}:{split}:{slice_}")
         for k in range(n):
             sid = f"{slice_}-{k:04d}"
-            # scale slices: equal counts per size; v1-sized slices: any v1 size
-            size = (sizes[k % len(sizes)],) if slice_.endswith("_scale") else sizes
+            per_size = slice_.endswith(("_scale", "_size", "_both")) or slice_.startswith("rl_")
+            size = (sizes[k % len(sizes)],) if per_size else sizes
             s = sample_v2(rng, sid, size, EFFECT_CYCLE[k % len(EFFECT_CYCLE)], avoid, combos)
             avoid.add(scenario_key(s))
-            seed = f"{MASTER_SEED}:{sid}"
+            seed = f"{master_seed}:{sid}"
             wording = wordings[k % len(wordings)]
-            brief = brief_v3(s, wording, bank, seed)
-            pool = wording.replace("bank", "v3_heldout" if bank is HELDOUT else "v2_bank")
+            brief = brief_v3(s, wording, b, seed)
+            pool = wording.replace("bank", BANK_NAMES[id(b)])
             items.append(make_item(s, slice_, brief, pool, seed, split=split))
     return items
 
@@ -106,6 +116,6 @@ def generate(v1_dir: Path, v2_file: Path) -> tuple[list[dict[str, Any]], list[di
     """(train_v3 items, heldout_v3 items). The held-out part is drawn first."""
     avoid = v1_keys(v1_dir)
     avoid |= {json.loads(x)["meta"]["equivalence_key"] for x in v2_file.read_text().splitlines()}
-    heldout = _build("heldout_v3", HELDOUT_SLICES, HELDOUT, ALL_COMBOS, avoid)
-    train = _build("train_v3", TRAIN_SLICES, V2, train_combos(v1_dir), avoid)
+    heldout = build_slices("heldout_v3", HELDOUT_SLICES, HELDOUT, ALL_COMBOS, avoid)
+    train = build_slices("train_v3", TRAIN_SLICES, V2, train_combos(v1_dir), avoid)
     return train, heldout

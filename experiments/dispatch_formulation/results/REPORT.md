@@ -110,6 +110,9 @@ other jobs.
 | overfit check (16 items, 40 steps) | CPU, fp32 | 13 min (171 tokens/s with other jobs running) |
 | full LoRA run (1,600 items × 3 epochs, 300 steps) | CPU, fp32 | **4.7 h** (236 tokens/s, peak RSS 39.7 GB) |
 | inference, 200 test briefs | MPS, bf16 | ~3–4 min per method |
+| v3 LoRA run (3,200 items × 2 epochs) | CPU, fp32 | 7.1 h (peak 41 GB) |
+| GRPO, 60 steps (sampling 8 × ~14 prompts per step) | MPS bf16 sampling, CPU fp32 updates | **5.3 h** |
+| matched SFT control (837 items × 1 epoch, 53 steps) | CPU, fp32 | 3.1 h (peak 51 GB) |
 | scoring and report | CPU | seconds |
 
 Training ran on CPU because the MPS backward pass on this machine (torch
@@ -155,6 +158,47 @@ Not fixed:
 
 The model learned the constructions it was shown, not language in general.
 
+## RL with the verifier as reward (v4)
+
+**Question.** Does GRPO with the exact verifier as a binary reward improve
+the v3 adapter beyond (a) where it starts and (b) a matched SFT control,
+i.e. the same 837 prompts trained with their references? Both use a newly
+reserved set of 360 items, frozen before any RL code ran (README, "v4").
+
+**Answer: not overall, and not with this budget.** On the full reserved set,
+GRPO and the SFT control both pass **63.3%**, against 61.1% at the start.
+GRPO − start is +2.2 pp (95% CI −1.1 to +5.6); GRPO − SFT is +0.0 pp
+(−4.2 to +4.2).
+
+The two methods differ in *where* they move the model:
+
+| slice (120 each) | start | SFT control | GRPO | GRPO − SFT, 95% CI |
+|---|---:|---:|---:|---|
+| larger fleets, trained wording | 61.7% | **70.0%** | 65.0% | −5.0 pp (−10.8, +0.8) |
+| reserved wording, v1 sizes | 70.8% | 61.7% | **74.2%** | **+12.5 pp (+5.0, +20.0)** |
+| reserved wording, larger fleets | 50.8% | 58.3% | 50.8% | −7.5 pp (−15.0, +0.0) |
+
+- **SFT learns the trained wording at larger sizes**, partly by ending its
+  output in time: truncation on the size slice falls from 10.8% to 2.5%.
+  It pays for this on wording no method saw (−9.2 pp, CI −15.8 to −2.5).
+- **GRPO keeps that wording.** Its LoRA weights moved about half as far from
+  the start as the control's (relative change 4.4% against 7.7%).
+- **Both lose about 4 pp on the v3 held-out set:** GRPO −4.4 pp (−8.3,
+  −0.6), SFT −4.2 pp (−7.8, −0.6). On v1 test both stay at 99–100%.
+
+**Why GRPO moved so little.** The pass rate on fresh pool prompts stayed at
+62–68% in every 10-step block (RESULTS_v4.md). With 8 samples per prompt,
+about 52% of drawn prompts were solved by every sample and about 25% by
+none. Only about 23% gave a gradient. A binary, exact reward is hard to game
+but sparse for a model that is either right or confidently wrong. Steps that
+would test this:
+- a pool filtered to prompts with mixed outcomes;
+- more steps or a larger learning rate;
+- partial credit that stays exact, such as per-row verification.
+
+**Caveats.** One seed per method and a fixed budget. The +12.5 pp wording
+difference is the only GRPO − SFT difference whose interval excludes zero.
+
 ## Verifier at scale
 
 The benchmark scenarios are small enough to enumerate (at most 512 plans).
@@ -168,9 +212,9 @@ unchanged: every benchmark item is still scored by enumeration.
 
 ## Not done
 
-- No reinforcement-learning follow-up. The assignment marks it optional,
-  and it would need a newly reserved evaluation set: v1 test, v2 and the v3
-  held-out errors have all now been read.
+- One RL configuration only (60 GRPO steps, learning rate 5e-5, binary
+  reward). There is no sweep, curriculum or partial-credit reward. The v4
+  reserved set has now been read too.
 - No second seed and no larger model.
 - No evaluation on briefs outside the template family.
 - The solver-based check compares formulations over the same decision

@@ -30,15 +30,16 @@ CONSTANT = {"version": 1, "objective": {"sense": "min", "expression": "total_cos
 # Evaluation sets outside the v1 benchmark: file and default token budget (> longest reference).
 EXTRA_SPLITS = {
     "stress": ("benchmark_v2/stress.jsonl", 768),  # longest reference 575
-    "heldout_v3": ("benchmark_v3/heldout.jsonl", 1024),
-}  # longest reference 819
+    "heldout_v3": ("benchmark_v3/heldout.jsonl", 1024),  # longest reference 819
+    "heldout_v4": ("benchmark_v4/heldout.jsonl", 1536),  # longest reference 1,321
+}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--method", choices=["constant", "base", "lora"], required=True)
     ap.add_argument("--split", choices=["dev", "train", "val", "test", *EXTRA_SPLITS], required=True,
-                    help="'stress' = v2 stress set; 'heldout_v3' = v3 held-out set")  # fmt: skip
+                    help="'stress' = v2 stress set; 'heldout_v3'/'heldout_v4' = v3/v4 held-out sets")  # fmt: skip
     ap.add_argument("--adapter", type=Path)
     ap.add_argument("--name", help="output name (default: method)")
     ap.add_argument("--limit", type=int)

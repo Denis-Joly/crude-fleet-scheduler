@@ -2,6 +2,9 @@
 
     python experiments/dispatch_formulation/train.py --out runs/full                 # full run (resumable: add --resume)
     python experiments/dispatch_formulation/train.py --out runs/v3 --data v1+v3 --epochs 2 --micro-batch 2 --grad-accum 8
+    python experiments/dispatch_formulation/train.py --out runs/sft_control --data rl-prompts \
+        --rl-meta runs/grpo/rl_meta.json --init-adapter runs/v3/epoch2 --epochs 1 \
+        --micro-batch 2 --grad-accum 8 --warmup-steps 3   # matched SFT control for GRPO
     python experiments/dispatch_formulation/train.py --overfit-check --out runs/overfit16
 
 Run long jobs inside tmux; see README.
@@ -85,8 +88,12 @@ def main() -> None:
     ap.add_argument("--max-steps", type=int)
     ap.add_argument("--max-new-tokens", type=int, default=384)
     ap.add_argument("--resume", action="store_true")
-    ap.add_argument("--data", choices=["v1", "v1+v3"], default="v1",
-                    help="v1 training split, optionally plus benchmark_v3/train.jsonl")  # fmt: skip
+    ap.add_argument("--data", choices=["v1", "v1+v3", "rl-prompts"], default="v1",
+                    help="v1 training split, optionally plus benchmark_v3/train.jsonl; or exactly "
+                         "the RL prompts listed in --rl-meta, with their references")  # fmt: skip
+    ap.add_argument("--rl-meta", type=Path, help="rl_meta.json of the GRPO run to match")
+    ap.add_argument("--init-adapter", type=Path, help="continue from this adapter")
+    ap.add_argument("--warmup-steps", type=int, default=20)
     ap.add_argument(
         "--device", default="cpu", help="training device; MPS backward is unreliable here"
     )
@@ -104,16 +111,26 @@ def main() -> None:
     if a.data == "v1+v3":
         sources["v3"] = HERE / "benchmark_v3" / "train.jsonl"
         train += [json.loads(line) for line in sources["v3"].read_text().splitlines()]
+    elif a.data == "rl-prompts":
+        if a.rl_meta is None:
+            ap.error("--data rl-prompts needs --rl-meta")
+        rl_meta = a.rl_meta if a.rl_meta.is_absolute() else HERE / a.rl_meta
+        pool_path = HERE / "benchmark_v4" / "rl_pool.jsonl"
+        pool = {it["item_id"]: it for it in map(json.loads, pool_path.read_text().splitlines())}
+        train = [pool[i] for i in json.loads(rl_meta.read_text())["prompts_used"]]
+        sources = {"rl_pool": pool_path, "rl_meta": rl_meta}
     # The worked example stays in training data; it is a training item by construction.
     data = llm.encode_examples(tok, train, example)
     llm.train_lora(data, out, epochs=a.epochs, lr=a.lr, rank=a.rank, alpha=a.alpha,
                    micro_batch=a.micro_batch, grad_accum=a.grad_accum, seed=a.seed,
-                   max_steps=a.max_steps, resume=a.resume)  # fmt: skip
+                   max_steps=a.max_steps, resume=a.resume, warmup_steps=a.warmup_steps,
+                   init_adapter=a.init_adapter)  # fmt: skip
     meta_path = out / "train_meta.json"
     meta = json.loads(meta_path.read_text())
     meta["data"] = {k: {"file": str(p.relative_to(HERE)),
                         "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
                     for k, p in sources.items()}  # fmt: skip
+    meta["init_adapter"] = llm.portable_path(a.init_adapter)
     meta_path.write_text(json.dumps(meta, indent=1) + "\n")
     if torch.backends.mps.is_available():
         torch.mps.empty_cache()

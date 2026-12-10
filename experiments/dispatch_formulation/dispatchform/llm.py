@@ -39,9 +39,28 @@ def device() -> str:
     return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
-def dtype() -> torch.dtype:
+def dtype(on: str | None = None) -> torch.dtype:
     """fp32 on CPU (verified gradients); bf16 on accelerators."""
-    return torch.float32 if device() == "cpu" else torch.bfloat16
+    return torch.float32 if (on or device()) == "cpu" else torch.bfloat16
+
+
+EXPERIMENT_DIR = Path(__file__).resolve().parent.parent
+
+
+def portable_path(path: Path | str | None) -> str | None:
+    """A path for run metadata: relative to the experiment directory when inside it.
+
+    Keeps machine-specific prefixes (home directories) out of committed metadata.
+    """
+    if path is None:
+        return None
+    full = (
+        (EXPERIMENT_DIR / path).resolve() if not Path(path).is_absolute() else Path(path).resolve()
+    )
+    try:
+        return str(full.relative_to(EXPERIMENT_DIR))
+    except ValueError:
+        return str(path)
 
 
 def environment() -> dict[str, Any]:
@@ -58,9 +77,10 @@ def load_tokenizer() -> Any:
     return tok
 
 
-def load_model(adapter: Path | None = None, trainable: bool = False) -> Any:
-    model = AutoModelForCausalLM.from_pretrained(MODEL_ID, revision=REVISION, dtype=dtype())
-    model.to(device())
+def load_model(adapter: Path | None = None, trainable: bool = False, on: str | None = None) -> Any:
+    """Base model (plus adapter) on ``on`` (default: :func:`device`), in that device's dtype."""
+    model = AutoModelForCausalLM.from_pretrained(MODEL_ID, revision=REVISION, dtype=dtype(on))
+    model.to(on or device())
     if adapter is not None:
         model = PeftModel.from_pretrained(model, str(adapter), is_trainable=trainable)
     if not trainable:
@@ -102,6 +122,38 @@ def generate(model: Any, tok: Any, prompts: list[list[int]], max_new_tokens: int
             text = tok.decode(row[:stop] if stop is not None else row, skip_special_tokens=True)
             out[i] = (text, "eos" if stop is not None else "length")
     return out
+
+
+@torch.no_grad()
+def sample(model: Any, tok: Any, prompt: list[int], n: int, max_new_tokens: int,
+           temperature: float = 1.0) -> list[tuple[list[int], str, str]]:  # fmt: skip
+    """``n`` sampled completions of one prompt: (token ids up to and including the
+    end-of-turn token, decoded text, finish reason)."""
+    eos = {tok.convert_tokens_to_ids("<|im_end|>"), tok.eos_token_id}
+    ids = torch.tensor([prompt] * n, device=model.device)
+    gen = model.generate(input_ids=ids, attention_mask=torch.ones_like(ids), do_sample=True,
+                         temperature=temperature, top_p=1.0, top_k=0,
+                         max_new_tokens=max_new_tokens, pad_token_id=tok.pad_token_id,
+                         eos_token_id=sorted(eos))  # fmt: skip
+    out = []
+    for row in gen[:, len(prompt) :].tolist():
+        stop = next((k for k, t in enumerate(row) if t in eos), None)
+        kept = row[: stop + 1] if stop is not None else row
+        text = tok.decode(row[:stop] if stop is not None else row, skip_special_tokens=True)
+        out.append((kept, text, "eos" if stop is not None else "length"))
+    return out
+
+
+@torch.no_grad()
+def copy_lora(src: Any, dst: Any) -> int:
+    """Copy every LoRA tensor of ``src`` into ``dst`` (casting device and dtype)."""
+    target = dict(dst.named_parameters())
+    n = 0
+    for name, p in src.named_parameters():
+        if "lora_" in name:
+            target[name].copy_(p.detach().to(target[name].device, target[name].dtype))
+            n += 1
+    return n
 
 
 # --- training ------------------------------------------------------------------
@@ -163,7 +215,7 @@ def train_lora(data: list[tuple[list[int], list[int]]], out: Path, *, epochs: in
                lr: float = 2e-4, rank: int = 16, alpha: int = 32, micro_batch: int = 4,
                grad_accum: int = 4, seed: int = 0, warmup_steps: int = 20,
                max_steps: int | None = None, log_every: int = 10,
-               resume: bool = False) -> dict[str, Any]:  # fmt: skip
+               resume: bool = False, init_adapter: Path | None = None) -> dict[str, Any]:  # fmt: skip
     """Supervised LoRA on (prompt, completion) token pairs; saves an adapter per epoch."""
     out.mkdir(parents=True, exist_ok=True)
     random.seed(seed)
@@ -178,6 +230,9 @@ def train_lora(data: list[tuple[list[int], list[int]]], out: Path, *, epochs: in
         state = torch.load(out / "state.pt", weights_only=False)
         start_epoch = state["epoch"]
         model = PeftModel.from_pretrained(base, str(out / f"epoch{start_epoch}"), is_trainable=True)
+    elif init_adapter is not None:  # continue training an existing adapter
+        model = PeftModel.from_pretrained(base, str(init_adapter), is_trainable=True)
+        state = None
     else:
         model = get_peft_model(base, cfg)
         state = None

@@ -1,0 +1,18 @@
+{
+ "generator_version": 1,
+ "master_seed": "dispatch-formulation-v4-rl",
+ "items": {
+  "rl_pool": 1000,
+  "heldout_v4": 360
+ },
+ "sha256": {
+  "rl_pool": "1f8cfd63ffbb79214fe24b7fa0eb6e17af255a115ede416866542d75ceebe321",
+  "heldout_v4": "319829447817d5f36b091ff7cd08daf062e80dea8a16cea1d846630c63b64311"
+ },
+ "slices": {
+  "rl_pool": 1000,
+  "r_size": 120,
+  "r_wording": 120,
+  "r_both": 120
+ }
+}

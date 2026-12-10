@@ -1,0 +1,46 @@
+{
+ "model_id": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+ "revision": "2e1fd397ee46e1388853d2af2c993145b0f1098a",
+ "dtype": "torch.float32",
+ "device": "cpu",
+ "machine": "arm64",
+ "processor": "arm",
+ "torch": "2.15.0",
+ "transformers": "5.26.0",
+ "peft": "0.22.0",
+ "python": "3.13.7",
+ "prompt_version": 1,
+ "epochs": 1,
+ "lr": 0.0002,
+ "rank": 16,
+ "alpha": 32,
+ "target_modules": [
+  "q_proj",
+  "v_proj"
+ ],
+ "micro_batch": 2,
+ "grad_accum": 8,
+ "effective_batch": 16,
+ "seed": 0,
+ "warmup_steps": 3,
+ "steps": 53,
+ "n_examples": 837,
+ "trainable_params": 2179072,
+ "total_params": 1545893376,
+ "peak_memory_gb": 51.43,
+ "elapsed_s": 11209.4,
+ "train_tokens_per_s": 151.0,
+ "max_sequence_tokens": 3394,
+ "context_window": 32768,
+ "data": {
+  "rl_pool": {
+   "file": "benchmark_v4/rl_pool.jsonl",
+   "sha256": "1f8cfd63ffbb79214fe24b7fa0eb6e17af255a115ede416866542d75ceebe321"
+  },
+  "rl_meta": {
+   "file": "runs/grpo/rl_meta.json",
+   "sha256": "6cbc1007137d98c7285e2d827e717d74dede418c8f0abf2c727a6c9020a742e4"
+  }
+ },
+ "init_adapter": "runs/v3/epoch2"
+}

@@ -43,6 +43,11 @@ fleets grow. See [Benchmark v2](#benchmark-v2-stress-test-benchmark_v2).
 set worded in phrasings never trained on, the adapter goes from 46.9% to
 69.4% (+22.5 pp, 95% CI +17.5 to +27.5) and stays at 99.5% on v1 test. See
 [v3](#v3-training-on-the-new-constructions-benchmark_v3).
+**RL with the verifier as reward does not beat a matched SFT control
+overall** (both 63.3% on a newly reserved set, from 61.1%). However, GRPO
+keeps unseen wording that SFT on the same prompts loses (+12.5 pp, 95% CI
++5.0 to +20.0). See
+[v4](#v4-rl-with-a-solver-verified-reward-benchmark_v4-dispatchformrlpy).
 
 ### 3. When can the solver say "optimal" about the wrong problem?
 
@@ -409,6 +414,78 @@ new way of saying "exactly once", nor reliable ban bookkeeping beyond the
 trained sizes. This held-out set has now been read too. A further round would
 need another reserved set.
 
+## v4: RL with a solver-verified reward (`benchmark_v4/`, `dispatchform/rl.py`)
+
+**Question.** Starting from the v3 adapter, does policy-gradient training on the
+verifier's verdict beat (a) the starting adapter and (b) supervised training on
+the *same prompts* with their reference formulations?
+
+**Data, frozen before any RL code ran** (`build_benchmark_v4.py --check`; details
+in [benchmark_v4/REPORT.md](benchmark_v4/REPORT.md)). No scenario is equivalent
+to one in v1, v2 or v3.
+
+| file | items | wording | sizes |
+|---|---:|---|---|
+| `rl_pool.jsonl` (RL prompts; references used only by the SFT control) | 1,000 | v1 training templates and the v2 bank | 8x10, 10x12, 12x14 |
+| `heldout.jsonl`, slice `r_size` (**evaluation only**) | 120 | trained wording | 10x12, 12x14, 14x16 |
+| `heldout.jsonl`, slice `r_wording` | 120 | `briefs_v4.RESERVED`, a fourth bank no method saw | v1 sizes |
+| `heldout.jsonl`, slice `r_both` | 120 | `briefs_v4.RESERVED` | 10x12, 12x14 |
+
+**GRPO** (`rl_train.py`, 5.3 h on this laptop). Reward is 1 if the sampled JSON
+passes the exact verifier, else 0. There is no partial credit to game.
+
+- **Sampling:** each step samples 8 completions per prompt at temperature 1 on
+  MPS.
+- **Dynamic sampling (DAPO):** groups where all 8 samples agree carry no
+  gradient and are skipped. The loop keeps drawing fresh prompts until 4 mixed
+  groups are found, with a cap of 16 draws.
+- **Update:** advantage is reward minus the group mean (Dr GRPO, no std
+  division). One on-policy update per batch on CPU fp32, no KL term,
+  learning rate 5e-5.
+- **Budget:** 60 steps, fixed in advance; the final checkpoint is evaluated.
+- **Prompt log:** each prompt is used once. 837 were drawn, all recorded in
+  `runs/grpo/rl_meta.json`.
+
+**SFT control** (`train.py --data rl-prompts`, 3.1 h, peak 51 GB): the same start adapter,
+trained one epoch on those 837 prompts with their references. That is 53
+updates at effective batch 16, against GRPO's 60.
+
+| semantic pass ([RESULTS_v4.md](results/RESULTS_v4.md)) | base | v3 adapter (start) | + SFT control | + GRPO | GRPO − start | GRPO − SFT |
+|---|---:|---:|---:|---:|---|---|
+| **reserved, all (360)** | 15.6% | 61.1% | 63.3% | **63.3%** | +2.2 pp (−1.1, +5.6) | +0.0 pp (−4.2, +4.2) |
+| larger fleets, trained wording (120) | 8.3% | 61.7% | 70.0% | 65.0% | +3.3 pp (+0.0, +7.5) | −5.0 pp (−10.8, +0.8) |
+| reserved wording, v1 sizes (120) | 26.7% | 70.8% | 61.7% | **74.2%** | +3.3 pp (−3.3, +10.0) | **+12.5 pp (+5.0, +20.0)** |
+| reserved wording, larger fleets (120) | 11.7% | 50.8% | 58.3% | 50.8% | +0.0 pp (−6.7, +6.7) | −7.5 pp (−15.0, +0.0) |
+| v1 test (200), regression | 32.5% | 99.5% | 100.0% | 99.0% | −0.5 pp (−2.4, +1.0) | |
+| v3 held-out (360), regression | 18.3% | 69.4% | 65.3% | 65.0% | **−4.4 pp (−8.3, −0.6)** | |
+
+**What happened:**
+
+- **No overall gain over the control.** With this budget, GRPO is not better
+  than SFT on the same prompts: both end at 63.3%, and neither beats the start
+  adapter with confidence.
+- **The two methods move the model in different directions.**
+  - SFT gains on larger fleets (+8.3 pp, CI +3.3 to +14.2), mostly by
+    finishing inside the token budget: truncation on `r_size` falls from
+    10.8% to 2.5%. It also loses 9.2 pp (−15.8, −2.5) on the wording no
+    method saw.
+  - GRPO keeps and slightly improves that wording. GRPO − SFT there is
+    +12.5 pp, the one difference whose interval clearly excludes zero.
+  - GRPO's LoRA weights moved about half as far from the start as SFT's: a
+    relative change of 4.4% against 7.7%.
+- **Both lose about 4 pp on the v3 held-out set.** That set is worded in the
+  v3 bank, which neither the RL pool nor the control saw.
+- **The training reward did not rise.** The pass rate on fresh pool prompts
+  stayed between 62% and 68% in every 10-step block. Only about 23% of drawn
+  prompts gave mixed groups; the rest were all-pass (~52%) or all-fail (~25%).
+  So the reward gave a gradient on a minority of prompts, and the policy
+  hardly changed.
+
+**Next for RL:** more steps or a larger learning rate, a curriculum that keeps
+mixed prompts, and partial credit that is still exact, for example per-row
+verification. A second seed should come before any of these. This is one run
+per method, and every difference except the wording one is within noise.
+
 ## Commands (run from the repo root)
 
 **Fresh setup.** Python ≥ 3.11; results were produced with CPython 3.13.7.
@@ -429,6 +506,7 @@ python3.13 -m venv .venv
 .venv/bin/python experiments/dispatch_formulation/bench_verifier.py             # solver-based verifier up to 40x60 (~10 s)
 .venv/bin/python experiments/dispatch_formulation/build_benchmark_v2.py --check  # regenerate v2 stress set (~10 s), compare hash
 .venv/bin/python experiments/dispatch_formulation/build_benchmark_v3.py --check  # regenerate v3 train + held-out (~30 s), compare hashes
+.venv/bin/python experiments/dispatch_formulation/build_benchmark_v4.py --check  # regenerate v4 RL pool + reserved set, compare hashes
 .venv/bin/python -m pytest experiments/dispatch_formulation tests                 # experiment + original scheduler tests
 ```
 
@@ -455,6 +533,12 @@ for s in heldout_v3 test stress; do                                  # v3 adapte
   .venv/bin/python experiments/dispatch_formulation/predict.py --method lora --name lora_v3 \
     --adapter experiments/dispatch_formulation/runs/v3/epoch2 --split $s
 done
+for s in heldout_v4 test heldout_v3; do                              # v4: GRPO and SFT control
+  .venv/bin/python experiments/dispatch_formulation/predict.py --method lora --name grpo \
+    --adapter experiments/dispatch_formulation/runs/grpo/step60 --split $s
+  .venv/bin/python experiments/dispatch_formulation/predict.py --method lora --name sft_control \
+    --adapter experiments/dispatch_formulation/runs/sft_control/epoch1 --split $s
+done                                       # heldout_v4 also: constant, base, lora_v3
 ```
 
 **Training** (CPU fp32, ~4.7 h on an M2 Max; long runs go in tmux; add
@@ -472,6 +556,18 @@ v3 adapter (v1 + v3 training data, ~7.1 h):
 tmux new -s train_v3
 caffeinate -i .venv/bin/python experiments/dispatch_formulation/train.py --out runs/v3 --data v1+v3 \
   --epochs 2 --micro-batch 2 --grad-accum 8 2>&1 | tee logs/train_v3_$(date +%Y%m%d_%H%M%S).log
+```
+
+v4 GRPO (~5.3 h; samples on MPS, updates on CPU; `--resume` continues from the
+last checkpoint), then the matched SFT control (~3.1 h):
+
+```bash
+tmux new -s grpo
+caffeinate -i .venv/bin/python experiments/dispatch_formulation/rl_train.py --out runs/grpo --steps 60 \
+  2>&1 | tee logs/grpo_$(date +%Y%m%d_%H%M%S).log
+caffeinate -i .venv/bin/python experiments/dispatch_formulation/train.py --out runs/sft_control \
+  --data rl-prompts --rl-meta runs/grpo/rl_meta.json --init-adapter runs/v3/epoch2 --epochs 1 \
+  --micro-batch 2 --grad-accum 8 --warmup-steps 3
 ```
 
 **Checkpoint selection and test** (validation picks the epoch; test runs once):
