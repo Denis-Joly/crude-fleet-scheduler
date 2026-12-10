@@ -23,8 +23,8 @@ MILP-based scheduler for crude oil tanker fleets (VLCC / Suezmax). Assigns cargo
 ## Quick start
 
 ```bash
-pip install -e ".[dev]"          # primary deps, including SCIP via pyscipopt
-# pip install -e ".[dev,gurobi]" # optional — adds gurobipy for benchmarking
+pip install -c requirements/constraints.txt -e ".[dev]"   # pinned versions CI also uses; includes SCIP via pyscipopt
+# pip install -c requirements/constraints.txt -e ".[dev,gurobi]"   # optional: adds gurobipy for benchmarking
 pre-commit install
 pytest
 

@@ -19,6 +19,12 @@ threshold and skips if recent. Pass `--force` to re-fetch.
 | `fetch_marinecadastre_ais.py` | Monthly US AIS GeoParquet, filtered to crude tankers in US Gulf | Monthly | ~5-15 min/month depending on bandwidth |
 | `fetch_eia_exports.py` | EIA crude exports by destination, monthly | Monthly | ~30s |
 
+## Maintenance
+
+`freeze_constraints.py` rewrites `requirements/constraints.txt` (the pinned
+versions CI installs) from the current `.venv`. Run it only after a deliberate
+upgrade, then run the full test suite before committing.
+
 ## Adding a new source
 
 1. Add a section to `docs/data_sources.md` documenting the URL, license, schema.

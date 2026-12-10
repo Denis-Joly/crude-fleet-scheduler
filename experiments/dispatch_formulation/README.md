@@ -489,12 +489,14 @@ per method, and every difference except the wording one is within noise.
 ## Commands (run from the repo root)
 
 **Fresh setup.** Python ≥ 3.11; results were produced with CPython 3.13.7.
+`requirements/constraints.txt` pins every package to the version that produced
+them (torch 2.15.0, transformers 5.26.0, peft 0.22.0, highspy 1.14.0, pyomo 6.10.0).
 
 ```bash
 git clone https://github.com/Denis-Joly/crude-fleet-scheduler.git && cd crude-fleet-scheduler
 python3.13 -m venv .venv
-.venv/bin/pip install -e '.[dev]'              # verifier, benchmark, demo, tests, report (CPU only)
-.venv/bin/pip install -e '.[dev,research]'     # + torch, transformers, peft, accelerate for predict/train
+.venv/bin/pip install -c requirements/constraints.txt -e '.[dev]'           # verifier, benchmark, demo, tests, report (CPU only)
+.venv/bin/pip install -c requirements/constraints.txt -e '.[dev,research]'  # + torch, transformers, peft, accelerate for predict/train
 ```
 
 **No model needed** (CPU, seconds):
